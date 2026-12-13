@@ -100,7 +100,7 @@ async def test_scoped_client_sends_auth_headers(monkeypatch):
     from crowsnest.scope import Scope
 
     scope = Scope(hosts={"example.com"})
-    scope._resolver = staticmethod(lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))])
+    scope.resolver = lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))]
     seen = {}
 
     async def fake_request(self, method, url, **kw):

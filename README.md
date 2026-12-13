@@ -1,5 +1,9 @@
 # crowsnest
 
+[![CI](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml/badge.svg)](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 A safe-by-design web security hygiene scanner. It checks targets you are
 authorized to test for configuration weaknesses, and reports every finding with
 directly observed, reproducible evidence. It is **not** an exploitation framework
