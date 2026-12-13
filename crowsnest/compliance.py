@@ -1,0 +1,73 @@
+"""Map findings to compliance controls.
+
+Pragmatic, defensible mappings from each check to the control(s) it most directly
+evidences in PCI-DSS v4.0, ISO 27001:2022 (Annex A), and SOC 2 (Common Criteria).
+This is guidance for prioritization, not a certification.
+"""
+
+from __future__ import annotations
+
+# check_id -> framework -> [control ids]
+_MAP: dict[str, dict[str, list[str]]] = {
+    "security-headers": {
+        "pci-dss-4.0": ["6.2.4", "6.4.1"],
+        "iso-27001-2022": ["A.8.26"],
+        "soc2": ["CC6.1", "CC6.7"],
+    },
+    "cookie-security": {
+        "pci-dss-4.0": ["6.2.4", "8.3.1"],
+        "iso-27001-2022": ["A.8.5", "A.8.24"],
+        "soc2": ["CC6.1"],
+    },
+    "cors-reflection": {
+        "pci-dss-4.0": ["6.2.4"],
+        "iso-27001-2022": ["A.8.26"],
+        "soc2": ["CC6.1"],
+    },
+    "https-redirect": {
+        "pci-dss-4.0": ["4.2.1"],
+        "iso-27001-2022": ["A.8.24"],
+        "soc2": ["CC6.7"],
+    },
+    "tls-config": {
+        "pci-dss-4.0": ["4.2.1", "4.2.1.1"],
+        "iso-27001-2022": ["A.8.24"],
+        "soc2": ["CC6.7"],
+    },
+    "mixed-content": {
+        "pci-dss-4.0": ["4.2.1"],
+        "iso-27001-2022": ["A.8.24"],
+        "soc2": ["CC6.7"],
+    },
+    "subresource-integrity": {
+        "pci-dss-4.0": ["6.4.3", "11.6.1"],
+        "iso-27001-2022": ["A.8.26"],
+        "soc2": ["CC7.1"],
+    },
+    "directory-listing": {
+        "pci-dss-4.0": ["6.2.4"],
+        "iso-27001-2022": ["A.8.9"],
+        "soc2": ["CC6.1"],
+    },
+    "cache-control": {
+        "pci-dss-4.0": ["3.3.1"],
+        "iso-27001-2022": ["A.8.10"],
+        "soc2": ["CC6.1"],
+    },
+    "open-redirect": {
+        "pci-dss-4.0": ["6.2.4"],
+        "iso-27001-2022": ["A.8.26"],
+        "soc2": ["CC6.1"],
+    },
+    "info-disclosure": {
+        "pci-dss-4.0": ["6.2.4"],
+        "iso-27001-2022": ["A.8.8"],
+        "soc2": ["CC7.1"],
+    },
+}
+
+FRAMEWORKS = ("pci-dss-4.0", "iso-27001-2022", "soc2")
+
+
+def controls_for(check_id: str) -> dict[str, list[str]]:
+    return _MAP.get(check_id, {})
