@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="crowsnest logo">
+  <defs>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#123a5c"/>
+      <stop offset="1" stop-color="#081726"/>
+    </linearGradient>
+    <linearGradient id="basket" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcd34d"/>
+      <stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+    <radialGradient id="beacon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#bae6fd"/>
+      <stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="256" cy="256" r="240" fill="url(#disc)"/>
+  <circle cx="256" cy="256" r="238" fill="none" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="4"/>
+
+  <!-- scanning arcs sweeping the horizon -->
+  <g fill="none" stroke="#38bdf8" stroke-linecap="round">
+    <path d="M304 150 A168 168 0 0 1 426 294" stroke-opacity="0.55" stroke-width="11"/>
+    <path d="M336 140 A208 208 0 0 1 462 322" stroke-opacity="0.30" stroke-width="11"/>
+  </g>
+
+  <!-- mast -->
+  <rect x="247" y="150" width="18" height="252" rx="9" fill="#e2e8f0"/>
+  <!-- yard (crossbar) -->
+  <rect x="190" y="306" width="132" height="13" rx="6.5" fill="#cbd5e1" opacity="0.85"/>
+
+  <!-- crow's nest basket -->
+  <path d="M194 214 L318 214 L302 282 L210 282 Z" fill="url(#basket)" stroke="#7c2d12" stroke-width="5" stroke-linejoin="round"/>
+  <g stroke="#7c2d12" stroke-width="4.5" opacity="0.45">
+    <line x1="232" y1="216" x2="226" y2="280"/>
+    <line x1="256" y1="216" x2="256" y2="280"/>
+    <line x1="280" y1="216" x2="286" y2="280"/>
+  </g>
+  <rect x="186" y="204" width="140" height="18" rx="9" fill="#92400e"/>
+
+  <!-- masthead beacon -->
+  <circle cx="256" cy="150" r="46" fill="url(#beacon)"/>
+  <circle cx="256" cy="150" r="10" fill="#e0f2fe"/>
+
+  <!-- horizon -->
+  <path d="M116 362 Q256 340 396 362" fill="none" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="7" stroke-linecap="round"/>
+</svg>
