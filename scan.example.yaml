@@ -1,0 +1,34 @@
+# crowsnest scan profile - a complete, repeatable scan in one file.
+# Run with:  crowsnest scan --config scan.example.yaml --i-am-authorized
+
+targets:
+  - https://example.com
+
+scope:
+  hosts:
+    - example.com
+    - "*.example.com"
+  allow_private: false
+
+scanner:
+  concurrency: 8
+  rate: 5.0            # max requests per second
+
+# Omit enabled_checks to run them all. List ids to run a subset.
+# See `crowsnest checks` for the full list.
+enabled_checks:
+  - security-headers
+  - cookie-security
+  - cors-reflection
+  - https-redirect
+  - tls-config
+  - mixed-content
+  - subresource-integrity
+  - directory-listing
+  - cache-control
+  - open-redirect
+  - info-disclosure
+
+reporting:
+  formats: [json, html, sarif]
+  audit_log: crowsnest-audit.jsonl

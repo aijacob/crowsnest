@@ -1,0 +1,10 @@
+# crowsnest scope file - deny by default.
+# Only hosts listed here may be scanned. Use "*.example.com" to include
+# subdomains (the bare apex is NOT matched by a wildcard; list it too if needed).
+hosts:
+  - example.com
+  - "*.example.com"
+
+# Set to true ONLY for an authorized internal engagement where you intend to
+# reach private/loopback/link-local addresses. Left false, crowsnest refuses them.
+allow_private: false
