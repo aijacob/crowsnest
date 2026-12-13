@@ -12,6 +12,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from dataclasses import dataclass, field
+from typing import Callable
 from urllib.parse import urlparse
 
 
@@ -23,7 +24,9 @@ class ScopeError(Exception):
 class Scope:
     hosts: set[str] = field(default_factory=set)
     allow_private: bool = False
-    _resolver = staticmethod(socket.getaddrinfo)
+    # Held as a plain instance callable (not a staticmethod) so tests can swap it
+    # and so it works identically across Python versions.
+    resolver: Callable = field(default_factory=lambda: socket.getaddrinfo)
 
     @classmethod
     def from_dict(cls, data: dict) -> "Scope":
@@ -43,7 +46,7 @@ class Scope:
 
     def _resolve_ips(self, host: str) -> list[str]:
         try:
-            infos = self._resolver(host, None)
+            infos = self.resolver(host, None)
         except socket.gaierror as exc:
             raise ScopeError(f"cannot resolve host: {host}") from exc
         return [info[4][0] for info in infos]

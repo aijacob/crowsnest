@@ -18,7 +18,7 @@ def _metadata_resolver(host, *a, **k):
 
 def make_scope(hosts, resolver, allow_private=False):
     s = Scope(hosts=set(hosts), allow_private=allow_private)
-    s._resolver = staticmethod(resolver)
+    s.resolver = resolver
     return s
 
 
