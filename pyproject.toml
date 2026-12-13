@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crowsnest"
-version = "0.2.0"
+version = "0.3.0"
 description = "Safe-by-design web security hygiene scanner with verifiable evidence."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -27,6 +27,9 @@ Homepage = "https://github.com/aijacob/crowsnest"
 
 [tool.setuptools.packages.find]
 include = ["crowsnest*"]
+
+[tool.setuptools.package-data]
+crowsnest = ["data/*.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

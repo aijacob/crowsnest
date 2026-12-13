@@ -43,15 +43,21 @@ class ScopedClient:
         rate_per_sec: float = 5.0,
         timeout: float = 15.0,
         max_redirects: int = 5,
+        auth_headers: dict | None = None,
+        auth_cookies: dict | None = None,
     ):
         self.scope = scope
         self.audit = audit
         self.limiter = RateLimiter(rate_per_sec)
         self.max_redirects = max_redirects
+        headers = {"User-Agent": USER_AGENT}
+        if auth_headers:
+            headers.update(auth_headers)
         self._client = httpx.AsyncClient(
             follow_redirects=False,
             timeout=timeout,
-            headers={"User-Agent": USER_AGENT},
+            headers=headers,
+            cookies=auth_cookies or None,
             verify=True,
         )
 
