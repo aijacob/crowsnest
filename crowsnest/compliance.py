@@ -64,6 +64,15 @@ _MAP: dict[str, dict[str, list[str]]] = {
         "iso-27001-2022": ["A.8.8"],
         "soc2": ["CC7.1"],
     },
+    "cve-known": {
+        "pci-dss-4.0": ["6.3.1", "6.3.3", "11.3.1"],
+        "iso-27001-2022": ["A.8.8"],
+        "soc2": ["CC7.1"],
+    },
+    "mobile-ats": {"pci-dss-4.0": ["4.2.1"], "iso-27001-2022": ["A.8.24"], "soc2": ["CC6.7"]},
+    "mobile-secret": {"pci-dss-4.0": ["6.3.1", "8.3.1"], "iso-27001-2022": ["A.8.24"], "soc2": ["CC6.1"]},
+    "mobile-debuggable": {"pci-dss-4.0": ["6.2.4"], "iso-27001-2022": ["A.8.25"], "soc2": ["CC8.1"]},
+    "mobile-cleartext": {"pci-dss-4.0": ["4.2.1"], "iso-27001-2022": ["A.8.24"], "soc2": ["CC6.7"]},
 }
 
 FRAMEWORKS = ("pci-dss-4.0", "iso-27001-2022", "soc2")

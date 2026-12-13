@@ -1,0 +1,12 @@
+{
+  "_comment": "Seed CVE dataset for crowsnest enrichment. This is a SMALL illustrative sample, not a complete CVE feed. Refresh with a real NVD export via `crowsnest.cve.load_db(path)`. Each entry: product (lowercased banner name), cve id, fixed_in (first non-vulnerable version; detected versions strictly below this are flagged), severity, summary.",
+  "entries": [
+    {"product": "nginx", "cve": "CVE-2021-23017", "fixed_in": "1.21.0", "severity": "high", "summary": "Off-by-one in the nginx resolver can lead to memory overwrite."},
+    {"product": "nginx", "cve": "CVE-2019-20372", "fixed_in": "1.17.7", "severity": "medium", "summary": "Request smuggling via error_page internal redirect."},
+    {"product": "apache", "cve": "CVE-2021-41773", "fixed_in": "2.4.50", "severity": "high", "summary": "Path traversal and file disclosure in Apache HTTP Server 2.4.49."},
+    {"product": "apache", "cve": "CVE-2021-42013", "fixed_in": "2.4.51", "severity": "critical", "summary": "Path traversal/RCE from an incomplete fix for CVE-2021-41773."},
+    {"product": "openssl", "cve": "CVE-2022-3602", "fixed_in": "3.0.7", "severity": "high", "summary": "X.509 email address buffer overflow (punycode)."},
+    {"product": "php", "cve": "CVE-2019-11043", "fixed_in": "7.3.11", "severity": "critical", "summary": "Underflow in php-fpm env handling can lead to RCE."},
+    {"product": "jquery", "cve": "CVE-2020-11022", "fixed_in": "3.5.0", "severity": "medium", "summary": "Cross-site scripting via jQuery.htmlPrefilter with untrusted HTML."}
+  ]
+}

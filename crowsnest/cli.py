@@ -1,8 +1,10 @@
 """crowsnest command line.
 
-    crowsnest scan --url https://example.com --scope scope.yaml --i-am-authorized
-    crowsnest scan --config scan.yaml --i-am-authorized
-    crowsnest diff baseline.json current.json --out diff.json
+    crowsnest scan  --url https://example.com --scope scope.yaml --i-am-authorized
+    crowsnest scan  --config scan.yaml --i-am-authorized
+    crowsnest diff  baseline.json current.json --out diff.json
+    crowsnest mobile app.apk --formats html --out mobile
+    crowsnest checks
 
 Authorization is mandatory for scans: pass a scope (file, --scope-host, or inside
 --config) AND the --i-am-authorized flag affirming written permission.
@@ -21,7 +23,7 @@ from .audit import AuditLog
 from .checks import REGISTRY, select
 from .config import ScanConfig, load_scope
 from .diffing import diff, load_findings, retest_new
-from .engine import Engine
+from .engine import Engine, ScanResult
 from .report import FORMATS, render
 from .scope import Scope, ScopeError
 
@@ -29,6 +31,16 @@ _AUTH_NOTICE = (
     "crowsnest only tests systems you are authorized to test. Re-run with "
     "--i-am-authorized to confirm you have explicit written permission."
 )
+
+
+def _parse_headers(items: list[str] | None) -> dict:
+    out: dict = {}
+    for raw in items or []:
+        if ":" not in raw:
+            raise SystemExit(f"error: --header must be 'Key: Value', got {raw!r}")
+        k, v = raw.split(":", 1)
+        out[k.strip()] = v.strip()
+    return out
 
 
 def _resolve_config(args: argparse.Namespace) -> ScanConfig:
@@ -43,7 +55,6 @@ def _resolve_config(args: argparse.Namespace) -> ScanConfig:
             raise SystemExit("error: provide --config, --scope <file>, or --scope-host <host>.")
         cfg = ScanConfig(scope=scope)
 
-    # CLI flags override config-file values when given.
     if args.url:
         cfg.targets = list(args.url)
     if args.checks:
@@ -58,19 +69,49 @@ def _resolve_config(args: argparse.Namespace) -> ScanConfig:
         cfg.audit_log = args.audit_log
     if args.allow_private:
         cfg.scope.allow_private = True
+    if args.cve:
+        cfg.cve_enabled = True
+    cfg.auth_headers.update(_parse_headers(args.header))
+
+    # Expand OpenAPI spec into additional targets.
+    spec_src = args.openapi or cfg.openapi.get("source")
+    if spec_src:
+        from .openapi import expand_from_file
+        base = args.openapi_base or cfg.openapi.get("base_url")
+        new_targets = expand_from_file(spec_src, base)
+        cfg.targets = list(dict.fromkeys(cfg.targets + new_targets))
     return cfg
 
 
-def _write_outputs(result, cfg: ScanConfig, out: str | None, retest_baseline: str | None) -> None:
-    # Optionally filter to only-new findings vs a baseline report.
+def _maybe_explain(cfg: ScanConfig, result: ScanResult, enabled: bool) -> None:
+    if not enabled:
+        return
+    from .ai import FakeProvider, OpenAICompatibleProvider, explain_findings
+    prov = cfg.ai.get("provider")
+    if prov in ("openai", "openai-compatible"):
+        provider = OpenAICompatibleProvider(
+            model=cfg.ai.get("model", "gpt-4o-mini"),
+            api_key_env=cfg.ai.get("api_key_env", "OPENAI_API_KEY"),
+            base_url=cfg.ai.get("base_url", "https://api.openai.com/v1"),
+        )
+    else:
+        provider = FakeProvider()
+    remediation = explain_findings(provider, result.findings,
+                                   cfg.ai.get("min_severity", "low"))
+    for f in result.findings:
+        extra = remediation.get(f.fingerprint)
+        if extra:
+            f.remediation = f"{f.remediation}\n\nAI remediation: {extra}"
+
+
+def _write_outputs(result, formats, out, retest_baseline) -> None:
     if retest_baseline:
         baseline = load_findings(retest_baseline)
         current = [f.to_dict() for f in result.findings]
         keep = {f["fingerprint"] for f in retest_new(baseline, current)}
         result.findings = [f for f in result.findings if f.fingerprint in keep]
-
-    multi = len(cfg.formats) > 1
-    for fmt in cfg.formats:
+    multi = len(formats) > 1
+    for fmt in formats:
         rendered = render(result, fmt)
         if out:
             path = Path(out)
@@ -89,19 +130,17 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     cfg = _resolve_config(args)
     if not cfg.targets:
-        print("error: no targets. Pass --url or set targets in --config.", file=sys.stderr)
+        print("error: no targets. Pass --url, --openapi, or set targets in --config.", file=sys.stderr)
         return 2
     for fmt in cfg.formats:
         if fmt not in FORMATS:
             print(f"error: unknown format {fmt!r}. Choose from {', '.join(FORMATS)}.", file=sys.stderr)
             return 2
-
     try:
         checks = select(cfg.checks)
     except ValueError as exc:
         print(f"error: {exc}. Known checks: {', '.join(sorted(REGISTRY))}.", file=sys.stderr)
         return 2
-
     try:
         for t in cfg.targets:
             cfg.scope.check(t)
@@ -110,12 +149,39 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 2
 
     audit = AuditLog(cfg.audit_log)
-    engine = Engine(cfg.scope, audit, checks=checks, concurrency=cfg.concurrency, rate_per_sec=cfg.rate)
+    engine = Engine(
+        cfg.scope, audit, checks=checks, concurrency=cfg.concurrency, rate_per_sec=cfg.rate,
+        auth_headers=cfg.auth_headers or None, auth_cookies=cfg.auth_cookies or None,
+        cve_enabled=cfg.cve_enabled,
+    )
     result = asyncio.run(engine.scan(cfg.targets))
-    _write_outputs(result, cfg, args.out, args.retest_new)
+    _maybe_explain(cfg, result, args.explain)
+    _write_outputs(result, cfg.formats, args.out, args.retest_new)
+
+    if cfg.notify:
+        from .notify import dispatch
+        sent = dispatch(result, cfg.notify)
+        if sent:
+            print(f"notified: {', '.join(sent)}", file=sys.stderr)
 
     highest = max((f.severity for f in result.findings), default="info")
     print(f"crowsnest: {len(result.findings)} finding(s), highest severity: {highest}",
+          file=sys.stderr)
+    return 1 if highest in ("medium", "high", "critical") else 0
+
+
+def _cmd_mobile(args: argparse.Namespace) -> int:
+    from .mobile import analyze
+    formats = [f.strip() for f in (args.formats or "json").split(",") if f.strip()]
+    for fmt in formats:
+        if fmt not in FORMATS:
+            print(f"error: unknown format {fmt!r}.", file=sys.stderr)
+            return 2
+    findings = analyze(args.path)
+    result = ScanResult(targets=[args.path], findings=findings)
+    _write_outputs(result, formats, args.out, None)
+    highest = max((f.severity for f in findings), default="info")
+    print(f"crowsnest mobile: {len(findings)} finding(s), highest severity: {highest}",
           file=sys.stderr)
     return 1 if highest in ("medium", "high", "critical") else 0
 
@@ -152,6 +218,11 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--allow-private", action="store_true", help="permit private/loopback targets")
     scan.add_argument("--i-am-authorized", action="store_true", help="affirm written authorization")
     scan.add_argument("--checks", help=f"comma list; default all. Known: {', '.join(sorted(REGISTRY))}")
+    scan.add_argument("--header", action="append", help="auth header 'Key: Value' (repeatable)")
+    scan.add_argument("--openapi", help="OpenAPI/Swagger spec file; expands into targets")
+    scan.add_argument("--openapi-base", help="base URL override for the OpenAPI spec")
+    scan.add_argument("--cve", action="store_true", help="enrich findings with known-CVE lookups")
+    scan.add_argument("--explain", action="store_true", help="add AI remediation guidance (opt-in)")
     scan.add_argument("--formats", help=f"comma list: {', '.join(FORMATS)}")
     scan.add_argument("--out", help="output path (suffix added per format if multiple)")
     scan.add_argument("--retest-new", help="keep only findings new vs this baseline JSON report")
@@ -159,6 +230,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--concurrency", type=int, default=None)
     scan.add_argument("--rate", type=float, default=None, help="max requests/sec")
     scan.set_defaults(func=_cmd_scan)
+
+    mob = sub.add_parser("mobile", help="static analysis of an APK/IPA/plist/dir")
+    mob.add_argument("path", help="path to .apk, .ipa, Info.plist, or an extracted directory")
+    mob.add_argument("--formats", help=f"comma list: {', '.join(FORMATS)}")
+    mob.add_argument("--out", help="output path")
+    mob.set_defaults(func=_cmd_mobile)
 
     dcmd = sub.add_parser("diff", help="diff two JSON reports")
     dcmd.add_argument("baseline")

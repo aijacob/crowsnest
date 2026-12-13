@@ -39,6 +39,12 @@ class ScanConfig:
     rate: float = 5.0
     formats: list[str] = field(default_factory=lambda: ["json"])
     audit_log: str | None = None
+    auth_headers: dict = field(default_factory=dict)
+    auth_cookies: dict = field(default_factory=dict)
+    openapi: dict = field(default_factory=dict)
+    cve_enabled: bool = False
+    ai: dict = field(default_factory=dict)
+    notify: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: str | Path) -> "ScanConfig":
@@ -46,6 +52,7 @@ class ScanConfig:
         scope = Scope.from_dict(data.get("scope", {}))
         scanner = data.get("scanner", {})
         reporting = data.get("reporting", {})
+        auth = data.get("auth", {})
         return cls(
             scope=scope,
             targets=list(data.get("targets", [])),
@@ -54,4 +61,10 @@ class ScanConfig:
             rate=float(scanner.get("rate", 5.0)),
             formats=list(reporting.get("formats", ["json"])),
             audit_log=reporting.get("audit_log"),
+            auth_headers=dict(auth.get("headers", {})),
+            auth_cookies=dict(auth.get("cookies", {})),
+            openapi=dict(data.get("openapi", {})),
+            cve_enabled=bool(data.get("cve", {}).get("enabled", False)),
+            ai=dict(data.get("ai", {})),
+            notify=dict(data.get("notify", {})),
         )

@@ -79,6 +79,26 @@ with a non-destructive observation and never weaponizes it.
 - **Profiles:** put scope, scanner settings, enabled checks, and output formats in
   one file and run `crowsnest scan --config scan.yaml` (see `scan.example.yaml`).
 
+## More capabilities (v0.3)
+
+- **OpenAPI/Swagger ingest:** `crowsnest scan --openapi api.json ...` expands a
+  spec's paths into targets (templates like `/users/{id}` get a safe placeholder).
+- **Authenticated scanning:** `--header "Authorization: Bearer <token>"` (repeatable),
+  or an `auth:` block in the config, to scan behind a login.
+- **CVE enrichment:** `--cve` maps disclosed version banners (e.g. `nginx/1.20.0`)
+  to known CVEs from a local seed dataset. Informational and clearly labelled;
+  refresh the dataset from a real NVD/OSV export. Never fetches or runs exploits.
+- **AI remediation (opt-in):** `--explain` turns each finding into clearer
+  remediation guidance via a pluggable provider (OpenAI-compatible or Ollama; a
+  deterministic offline stub by default). The prompt is remediation-only, never
+  payload or exploit generation.
+- **Notifications:** a `notify:` config block sends a scan summary to Slack,
+  Discord, or email on completion.
+- **Static mobile analysis:** `crowsnest mobile app.apk` (or `.ipa`, an
+  `Info.plist`, or a directory) flags debuggable builds, iOS ATS-disabled,
+  cleartext endpoints, and hardcoded secrets. Read-only; no Frida, no runtime
+  hooking, no pinning bypass.
+
 ## Architecture
 
 ```

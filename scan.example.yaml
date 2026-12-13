@@ -32,3 +32,38 @@ enabled_checks:
 reporting:
   formats: [json, html, sarif]
   audit_log: crowsnest-audit.jsonl
+
+# ---- optional (v0.3) ----
+
+# Scan behind a login by sending auth on every request.
+# auth:
+#   headers:
+#     Authorization: "Bearer <token>"
+#   cookies:
+#     session: "<cookie-value>"
+
+# Expand an OpenAPI/Swagger spec into targets.
+# openapi:
+#   source: openapi.json
+#   base_url: https://api.example.com/v1
+
+# Enrich findings with known-CVE lookups from the local seed dataset.
+# cve:
+#   enabled: true
+
+# Opt-in AI remediation guidance (remediation-only; never payloads).
+# ai:
+#   provider: openai            # or "ollama" / omit for the offline stub
+#   model: gpt-4o-mini
+#   api_key_env: OPENAI_API_KEY
+#   min_severity: medium
+
+# Send a summary when the scan finishes.
+# notify:
+#   slack_webhook: "https://hooks.slack.com/services/XXX"
+#   discord_webhook: "https://discord.com/api/webhooks/XXX"
+#   email:
+#     smtp_host: smtp.example.com
+#     smtp_port: 587
+#     sender: scanner@example.com
+#     recipients: [security@example.com]

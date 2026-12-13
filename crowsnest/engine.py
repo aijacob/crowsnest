@@ -34,12 +34,18 @@ class Engine:
         checks: list[Check] | None = None,
         concurrency: int = 8,
         rate_per_sec: float = 5.0,
+        auth_headers: dict | None = None,
+        auth_cookies: dict | None = None,
+        cve_enabled: bool = False,
     ):
         self.scope = scope
         self.audit = audit
         self.checks = checks if checks is not None else [c() for c in ALL_CHECKS]
         self.concurrency = concurrency
         self.rate_per_sec = rate_per_sec
+        self.auth_headers = auth_headers
+        self.auth_cookies = auth_cookies
+        self.cve_enabled = cve_enabled
 
     async def _scan_one(self, client: ScopedClient, url: str, out: list[Finding], errors: list[dict]) -> None:
         try:
@@ -72,12 +78,19 @@ class Engine:
         errors: list[dict] = []
         sem = asyncio.Semaphore(self.concurrency)
 
-        async with ScopedClient(self.scope, self.audit, self.rate_per_sec) as client:
+        async with ScopedClient(
+            self.scope, self.audit, self.rate_per_sec,
+            auth_headers=self.auth_headers, auth_cookies=self.auth_cookies,
+        ) as client:
             async def worker(u: str) -> None:
                 async with sem:
                     await self._scan_one(client, u, findings, errors)
 
             await asyncio.gather(*(worker(u) for u in targets))
+
+        if self.cve_enabled:
+            from .cve import enrich
+            findings.extend(enrich(findings))
 
         result = ScanResult(targets=targets, findings=dedupe(findings), errors=errors)
         self.audit.scan_finished(len(result.findings))
