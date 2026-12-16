@@ -1,10 +1,11 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="crowsnest" width="760">
+<img src="https://raw.githubusercontent.com/aijacob/crowsnest/main/assets/banner.png" alt="crowsnest" width="760">
 
 [![CI](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml/badge.svg)](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/crowsnest-scanner)](https://pypi.org/project/crowsnest-scanner/)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/aijacob/crowsnest/blob/main/LICENSE)
 
 **A safe-by-design web security hygiene scanner.**
 Checks the targets you are authorized to test and reports every finding with directly observed, reproducible evidence.
@@ -16,7 +17,7 @@ Checks the targets you are authorized to test and reports every finding with dir
 crowsnest is the lookout, not the cannon. It finds configuration and hygiene
 weaknesses on web targets and backs every finding with the exact evidence a human
 can reproduce in one request. It is deliberately **not** an exploitation framework
-(see [SECURITY.md](SECURITY.md) for the non-goals).
+(see [SECURITY.md](https://github.com/aijacob/crowsnest/blob/main/SECURITY.md) for the non-goals).
 
 ## Why
 
@@ -34,10 +35,21 @@ output. crowsnest takes the opposite stance:
 ## Install
 
 ```bash
-pip install -e ".[dev]"
+pipx install crowsnest-scanner
+# or
+pip install crowsnest-scanner
 ```
 
+The package is `crowsnest-scanner` on PyPI; the command it installs is `crowsnest`.
 Python 3.9+. Runtime dependencies: `httpx`, `PyYAML`.
+
+From source, for development:
+
+```bash
+git clone https://github.com/aijacob/crowsnest
+cd crowsnest
+pip install -e ".[dev]"
+```
 
 ## Quickstart
 
@@ -51,13 +63,13 @@ crowsnest scan \
   --audit-log audit.jsonl
 ```
 
-- `--scope` points at a deny-by-default allowlist (see [scope.example.yaml](scope.example.yaml)),
+- `--scope` points at a deny-by-default allowlist (see [scope.example.yaml](https://github.com/aijacob/crowsnest/blob/main/scope.example.yaml)),
   or use `--scope-host example.com` for a one-off.
 - `--i-am-authorized` is required and affirms you have written permission.
 - Exit code is non-zero when any medium-or-higher finding is present, so it slots
   into CI.
 - A full, repeatable scan can live in one profile: `crowsnest scan --config scan.yaml`
-  (see [scan.example.yaml](scan.example.yaml)).
+  (see [scan.example.yaml](https://github.com/aijacob/crowsnest/blob/main/scan.example.yaml)).
 
 Run `crowsnest checks` to list every available check.
 
@@ -141,8 +153,8 @@ installment-2 modules. CI runs it on Python 3.9 through 3.13.
 
 crowsnest is for authorized testing only. It enforces a deny-by-default scope and
 an explicit authorization affirmation, and it ships none of the offensive tooling
-listed in [SECURITY.md](SECURITY.md).
+listed in [SECURITY.md](https://github.com/aijacob/crowsnest/blob/main/SECURITY.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/aijacob/crowsnest/blob/main/LICENSE).

@@ -2,6 +2,16 @@
 
 All notable changes to crowsnest are documented here.
 
+## [0.3.1]
+
+### Changed
+- Published to PyPI as **`crowsnest-scanner`** (the `crowsnest` name on PyPI
+  belongs to an unrelated project). The import package and the `crowsnest`
+  command are unchanged: `pipx install crowsnest-scanner`.
+- Release workflow publishes to PyPI through Trusted Publishing (OIDC, no
+  stored API tokens) whenever a GitHub release is published.
+- Package metadata: classifiers and project links.
+
 ## [0.3.0]
 
 ### Added

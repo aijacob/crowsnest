@@ -1,16 +1,35 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "crowsnest"
-version = "0.3.0"
+name = "crowsnest-scanner"
+version = "0.3.1"
 description = "Safe-by-design web security hygiene scanner with verifiable evidence."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Athul Iyju Jacob" }]
-keywords = ["security", "scanner", "dast", "hygiene", "sarif"]
+keywords = ["security", "scanner", "dast", "hygiene", "sarif", "compliance", "security-headers", "tls"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
     "httpx>=0.27,<1.0",
     "PyYAML>=6.0",
@@ -24,6 +43,10 @@ crowsnest = "crowsnest.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/aijacob/crowsnest"
+Repository = "https://github.com/aijacob/crowsnest"
+Issues = "https://github.com/aijacob/crowsnest/issues"
+Changelog = "https://github.com/aijacob/crowsnest/blob/main/CHANGELOG.md"
+Security = "https://github.com/aijacob/crowsnest/blob/main/SECURITY.md"
 
 [tool.setuptools.packages.find]
 include = ["crowsnest*"]
