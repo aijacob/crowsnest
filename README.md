@@ -77,7 +77,7 @@ Run `crowsnest checks` to list every available check.
 
 | ID | Looks for | Mode |
 |----|-----------|------|
-| `security-headers` | Missing HSTS, CSP, X-Content-Type-Options, Referrer-Policy, clickjacking defense | passive |
+| `security-headers` | Missing HSTS, CSP, X-Content-Type-Options, Referrer-Policy, clickjacking defense; CSP connect-src open to any host | passive |
 | `cookie-security` | Set-Cookie missing Secure / HttpOnly / SameSite | passive |
 | `cors-reflection` | Origin reflected with credentials allowed | active |
 | `https-redirect` | Plaintext HTTP not redirected to HTTPS | active |
@@ -88,6 +88,9 @@ Run `crowsnest checks` to list every available check.
 | `cache-control` | Cookie-bearing response that shared caches may store | passive |
 | `open-redirect` | Redirect parameter that bounces to an external origin | active |
 | `info-disclosure` | Software versions leaked in response headers | passive |
+| `inline-active-content` | Uploaded SVG, HTML or XML served inline without a sandbox or attachment disposition | passive |
+| `url-text-reflection` | Message parameters (`?error=`, `?message=`) shown back on the page, using a harmless marker | active |
+| `exposed-token` | Telegram bot tokens in pages, scripts or error output (shown masked) | passive |
 
 Active checks send only benign, read-only probes. For vulnerability classes that
 offensive scanners *exploit* (e.g. open redirect), crowsnest *detects* the risk
