@@ -67,4 +67,30 @@ class SecurityHeadersCheck(Check):
                     key="clickjacking",
                 )
             )
+        # A CSP whose connect-src allows any WebSocket or any host lets injected script
+        # send data anywhere; name your own origin instead.
+        if csp:
+            directives = {}
+            for part in csp.split(";"):
+                bits = part.split()
+                if bits:
+                    directives[bits[0]] = bits[1:]
+            sources = directives.get("connect-src", directives.get("default-src"))
+            loose = [s for s in (sources or []) if s in ("*", "ws:", "wss:", "http:", "https:")]
+            if loose:
+                which = "connect-src" if "connect-src" in directives else "default-src"
+                findings.append(
+                    Finding(
+                        check_id=self.id,
+                        title="CSP lets scripts connect to any host",
+                        severity="low",
+                        url=url,
+                        evidence=f"The {which} directive allows {' '.join(loose)}, so an injected "
+                        "script could open a connection to any server.",
+                        remediation="List only the origins the page talks to in connect-src; "
+                        "'self' covers same-origin WebSockets in current browsers.",
+                        confidence="tentative",
+                        key="csp-connect-any",
+                    )
+                )
         return findings

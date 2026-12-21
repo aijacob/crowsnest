@@ -2,6 +2,25 @@
 
 All notable changes to crowsnest are documented here.
 
+## [0.4.0]
+
+Checks drawn from a full security review of a production support desk.
+
+### Added
+- **`inline-active-content`** (passive): uploaded SVG, HTML or XML served inline
+  with no `Content-Disposition: attachment` and no sandboxing CSP. The evidence
+  notes when the type carries parameters or mixed case, the quirk that slips past
+  servers comparing `image/svg+xml` as an exact string.
+- **`url-text-reflection`** (active): sets message parameters already in the URL
+  (`error`, `message`, `sso_error`, `error_description` and similar) to a harmless
+  marker and reports when the page shows it, so a link can't put an attacker's
+  words on a sign-in page. Nothing else is sent.
+- **`exposed-token`** (passive): Telegram bot tokens in pages, scripts or error
+  output, which leak when HTTP client errors print the request URL. Evidence is masked.
+- `security-headers` now reports a CSP whose `connect-src` (or `default-src`)
+  allows `*`, `ws:`, `wss:`, `http:` or `https:`.
+- Compliance mappings for the new checks.
+
 ## [0.3.1]
 
 ### Changed

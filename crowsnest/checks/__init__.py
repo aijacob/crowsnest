@@ -20,6 +20,9 @@ from .dir_listing import DirectoryListingCheck
 from .cache_control import CacheControlCheck
 from .open_redirect import OpenRedirectCheck
 from .tls_config import TlsConfigCheck
+from .active_content import InlineActiveContentCheck
+from .url_text import UrlTextReflectionCheck
+from .exposed_token import ExposedTokenCheck
 
 ALL_CHECKS: list[type[Check]] = [
     SecurityHeadersCheck,
@@ -33,6 +36,9 @@ ALL_CHECKS: list[type[Check]] = [
     CacheControlCheck,
     OpenRedirectCheck,
     TlsConfigCheck,
+    InlineActiveContentCheck,
+    UrlTextReflectionCheck,
+    ExposedTokenCheck,
 ]
 
 REGISTRY: dict[str, type[Check]] = {c.id: c for c in ALL_CHECKS}
