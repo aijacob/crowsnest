@@ -124,13 +124,23 @@ class Watcher:
             if self.opt.cert_watch:
                 self.say("Reading certificate transparency logs")
                 found_certs, ok = await certs.recent(client, self.domain)
-                self._certs_ok = ok
-                self._certs = [c.to_dict() for c in found_certs] if ok else (previous or {}).get("certs", [])
+                current = [c.to_dict() for c in found_certs]
+                previous_certs = (previous or {}).get("certs", [])
+                # crt.sh is flaky and sometimes answers 200 with an empty body. Never let an
+                # empty or failed read replace a baseline that already has certificates: doing
+                # so would flag every certificate as new on the next good run. Keep the old
+                # baseline and mark the watch paused instead.
+                if ok and (current or not previous_certs):
+                    self._certs, self._certs_ok = current, True
+                else:
+                    self._certs, self._certs_ok = previous_certs, False
             extra: list[Finding] = []
             if self.opt.lookalikes:
                 self.say("Checking for lookalike domains")
-                looks, _ = await typosquat.find(dns, self.domain)
-                self._lookalikes_run = True
+                looks, complete = await typosquat.find(dns, self.domain)
+                # Only a complete scan may retire a lookalike seen before; a flaky one
+                # reports what it found but never declares a missing one gone.
+                self._lookalikes_run = complete
                 extra = [self._lookalike_finding(l) for l in looks]
 
         verdict = posture.judge(facts, list(found.hosts.values()))
@@ -138,7 +148,7 @@ class Watcher:
         findings = dedupe(verdict.findings + self.sites.findings + imported + extra)
         return self._assemble(started, previous, proven, found, facts, verdict, findings)
 
-    def _lookalike_finding(self, look: "typosquat.Lookalike") -> Finding:
+    def _lookalike_finding(self, look: typosquat.Lookalike) -> Finding:
         mail = " and is set up to receive mail" if look.has_mx else ""
         return Finding(
             check_id="lookalike-domain", title="Lookalike domain is registered",
