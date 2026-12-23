@@ -2,6 +2,38 @@
 
 All notable changes to crowsnest are documented here.
 
+## [0.5.0]
+
+Attack surface monitoring for domains you own.
+
+### Added
+- **`crowsnest watch`**: finds a domain's hosts, checks them, and reports what changed
+  since the last run. Sites are contacted only after a DNS record proves ownership
+  (`crowsnest verify`).
+- **`crowsnest discover`**: hosts and DNS posture from public records, contacting
+  nothing. Nine sources need no key; five more work with one.
+- DNS and registration findings: dangling records, claimable subdomains, SPF, DMARC,
+  domain expiry, transfer lock, CAA, DNSSEC, exposed services, internal addresses,
+  open test sites.
+- Checks: `exposed-files`, `exposed-secret`, `js-library`, `security-txt`. These also
+  run in `crowsnest scan`.
+- HTML and Markdown reports in plain English, grouped by problem and ordered by what
+  to fix first. JSON, SARIF, CSV and JUnit work too.
+- BBOT results can be imported with `--import-bbot`.
+- GitHub Action (`action.yml`) for scheduled runs, with Slack and Discord alerts.
+
+### Security
+- Requests connect only to addresses that passed the scope check, which closes a DNS
+  rebinding gap. Carrier-grade NAT and IPv4-mapped IPv6 addresses are now refused.
+- Response bodies are capped at 5 MB after decompression.
+- CSV reports neutralize spreadsheet formulas in text taken from the target.
+
+### Fixed
+- `tls-config` no longer reports an invalid certificate when the port is simply closed,
+  and now reports a bad certificate even when it stops the page from loading.
+- JUnit reports stay valid XML when evidence contains quotes or control characters.
+- The User-Agent carries the real version.
+
 ## [0.4.0]
 
 Checks drawn from a full security review of a production support desk.

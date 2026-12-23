@@ -10,6 +10,7 @@ import csv
 import html
 import io
 import json
+import re
 from xml.sax.saxutils import escape as xml_escape
 
 from . import __version__
@@ -96,15 +97,27 @@ def to_sarif(result: ScanResult) -> str:
     return json.dumps(doc, indent=2, ensure_ascii=False)
 
 
+def _cell(value: str) -> str:
+    """Evidence quotes the target. Stop a spreadsheet from running it as a formula."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def to_csv(result: ScanResult) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["severity", "check_id", "title", "url", "confidence", "fingerprint",
                 "evidence", "remediation"])
     for f in result.findings:
-        w.writerow([f.severity, f.check_id, f.title, f.url, f.confidence,
-                    f.fingerprint, f.evidence, f.remediation])
+        w.writerow([_cell(v) for v in (f.severity, f.check_id, f.title, f.url, f.confidence,
+                                       f.fingerprint, f.evidence, f.remediation)])
     return buf.getvalue()
+
+
+def _xml(value: str) -> str:
+    """Safe inside XML text and double-quoted attributes."""
+    clean = re.sub(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", str(value))
+    return xml_escape(clean, {'"': "&quot;", "\n": "&#10;"})
 
 
 def to_junit(result: ScanResult) -> str:
@@ -116,9 +129,9 @@ def to_junit(result: ScanResult) -> str:
         f'failures="{failures}">'
     )
     for f in result.findings:
-        name = xml_escape(f"{f.check_id}: {f.title} @ {f.url}")
-        lines.append(f'  <testcase name="{name}" classname="{xml_escape(f.check_id)}">')
-        msg = xml_escape(f"[{f.severity}] {f.evidence} Remediation: {f.remediation}")
+        name = _xml(f"{f.check_id}: {f.title} @ {f.url}")
+        lines.append(f'  <testcase name="{name}" classname="{_xml(f.check_id)}">')
+        msg = _xml(f"[{f.severity}] {f.evidence} Remediation: {f.remediation}")
         tag = "failure" if f.severity in ("medium", "high", "critical") else "system-out"
         if tag == "failure":
             lines.append(f'    <failure message="{msg}"/>')

@@ -23,6 +23,10 @@ from .tls_config import TlsConfigCheck
 from .active_content import InlineActiveContentCheck
 from .url_text import UrlTextReflectionCheck
 from .exposed_token import ExposedTokenCheck
+from .exposed_files import ExposedFilesCheck
+from .exposed_secret import ExposedSecretCheck
+from .js_library import JsLibraryCheck
+from .security_txt import SecurityTxtCheck
 
 ALL_CHECKS: list[type[Check]] = [
     SecurityHeadersCheck,
@@ -39,6 +43,10 @@ ALL_CHECKS: list[type[Check]] = [
     InlineActiveContentCheck,
     UrlTextReflectionCheck,
     ExposedTokenCheck,
+    ExposedFilesCheck,
+    ExposedSecretCheck,
+    JsLibraryCheck,
+    SecurityTxtCheck,
 ]
 
 REGISTRY: dict[str, type[Check]] = {c.id: c for c in ALL_CHECKS}

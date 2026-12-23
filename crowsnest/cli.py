@@ -6,8 +6,13 @@
     crowsnest mobile app.apk --formats html --out mobile
     crowsnest checks
 
+    crowsnest discover example.com      public records only, contacts nothing
+    crowsnest verify   example.com      prove you control the domain
+    crowsnest watch    example.com      discover, check, and report what changed
+
 Authorization is mandatory for scans: pass a scope (file, --scope-host, or inside
---config) AND the --i-am-authorized flag affirming written permission.
+--config) AND the --i-am-authorized flag affirming written permission. `watch` contacts
+sites only after a DNS record proves control of the domain.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -199,6 +205,129 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 1 if s["new"] else 0
 
 
+def _domain(text: str) -> str:
+    from .surface.names import DomainError, parse_domain
+    try:
+        return parse_domain(text)
+    except DomainError as exc:
+        raise SystemExit(f"error: {exc}")
+
+
+def _formats(text: str | None) -> list[str]:
+    from .surface.render import FORMATS as known
+    formats = [f.strip() for f in (text or "").split(",") if f.strip()]
+    for fmt in formats:
+        if fmt not in known:
+            raise SystemExit(f"error: unknown format {fmt!r}. Choose from {', '.join(known)}.")
+    return formats
+
+
+def _send_alerts(doc: dict) -> None:
+    """Slack or Discord, only when something changed. Webhooks come from the environment
+    so they stay out of shell history and config files."""
+    import httpx
+
+    from .notify import send_webhook
+    from .surface.render import alert_text
+    if not doc["changes"]:
+        return
+    for env, style in (("CROWSNEST_SLACK_WEBHOOK", "slack"), ("CROWSNEST_DISCORD_WEBHOOK", "discord")):
+        url = os.environ.get(env)
+        if not url:
+            continue
+        try:
+            status = send_webhook(url, alert_text(doc)[:1900], style=style)
+            print(f"{style}: {'sent' if status < 300 else f'refused, HTTP {status}'}", file=sys.stderr)
+        except httpx.HTTPError as exc:
+            print(f"{style}: not sent ({type(exc).__name__})", file=sys.stderr)
+
+
+def _surface(args: argparse.Namespace, contact_sites: bool) -> int:
+    from .surface import ownership, render as surface_render
+    from .surface.snapshot import SnapshotError, Store
+    from .surface.watch import Options, Watcher, default_audit
+
+    domain = _domain(args.domain)
+    formats = _formats(args.formats)
+    if formats and not args.out:
+        raise SystemExit("error: --formats needs --out, the file name to write to.")
+    store = Store(args.state, domain) if contact_sites else None
+    options = Options(
+        sources=[s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None,
+        max_hosts=args.max_hosts, bbot_files=args.import_bbot or [],
+    )
+    audit = AuditLog()
+    if contact_sites:
+        options.pages, options.rate = max(1, args.pages), args.rate
+        options.common_names, options.cve = args.common_names, args.cve
+        store.dir.mkdir(parents=True, exist_ok=True)
+        audit = AuditLog(args.audit_log or default_audit(store))
+    try:
+        watcher = Watcher(domain, options, store, audit,
+                          say=lambda text: print(f"{text}...", file=sys.stderr))
+        doc = asyncio.run(watcher.run(ownership.load_key() if contact_sites else None))
+    except (SnapshotError, ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    print(surface_render.to_terminal(doc))
+    for fmt in formats:
+        path = Path(args.out)
+        path = path.with_name(f"{path.name}.{fmt}") if len(formats) > 1 or not path.suffix else path
+        path.write_text(surface_render.render(doc, fmt), encoding="utf-8")
+        print(f"wrote {path}", file=sys.stderr)
+    if not contact_sites:
+        return 0
+    _send_alerts(doc)
+    serious = [f for f in doc["findings"] if f["severity"] in ("medium", "high", "critical")]
+    if args.fail_on == "any":
+        return 1 if serious else 0
+    if args.fail_on == "new":
+        fresh = any(c["kind"] == "finding-new" for c in doc["changes"])
+        return 1 if fresh and any(f["first_seen"] == f["last_seen"] for f in serious) else 0
+    return 0
+
+
+def _cmd_discover(args: argparse.Namespace) -> int:
+    return _surface(args, contact_sites=False)
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    return _surface(args, contact_sites=True)
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    import httpx
+
+    from .surface import ownership
+    from .surface.dns import Resolver
+    domain = _domain(args.domain)
+    try:
+        key = ownership.load_key()
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    async def check() -> str | None:
+        async with httpx.AsyncClient() as client:
+            return await ownership.verified_by(Resolver(client), domain, key)
+
+    proven = asyncio.run(check())
+    if proven:
+        print(f"{domain} is verified" + (f" through {proven}." if proven != domain else "."))
+        return 0
+    print(f"""{domain} is not verified yet. Add this record where you manage its DNS:
+
+  Type   TXT
+  Name   {ownership.LABEL}.{domain}
+  Value  {ownership.token(domain, key)}
+
+Then run this command again. New records usually show up within a few minutes.
+The value only works on this machine. To use it in CI, store the contents of
+{ownership.key_path()} as the secret {ownership.ENV_KEY}.""")
+    return 1
+
+
 def _cmd_checks(_args: argparse.Namespace) -> int:
     for cid, cls in sorted(REGISTRY.items()):
         print(f"{cid:24} {cls.mode:8} {cls.title}")
@@ -242,6 +371,36 @@ def build_parser() -> argparse.ArgumentParser:
     dcmd.add_argument("current")
     dcmd.add_argument("--out", help="write diff JSON here")
     dcmd.set_defaults(func=_cmd_diff)
+
+    def surface_options(cmd: argparse.ArgumentParser) -> None:
+        cmd.add_argument("domain", help="a domain, e.g. example.com")
+        cmd.add_argument("--formats", help="comma list: html, md, json, sarif, csv, junit")
+        cmd.add_argument("--out", help="report file name (a suffix is added per format if several)")
+        cmd.add_argument("--sources", help="comma list of public sources to use; default all available")
+        cmd.add_argument("--import-bbot", action="append", metavar="OUTPUT_JSON",
+                         help="add names and findings from a BBOT scan (repeatable)")
+        cmd.add_argument("--max-hosts", type=int, default=1000)
+
+    disc = sub.add_parser("discover", help="find a domain's hosts from public records; contacts nothing")
+    surface_options(disc)
+    disc.set_defaults(func=_cmd_discover)
+
+    ver = sub.add_parser("verify", help="prove you control a domain, so watch may check its sites")
+    ver.add_argument("domain")
+    ver.set_defaults(func=_cmd_verify)
+
+    w = sub.add_parser("watch", help="discover, check verified sites, and report what changed")
+    surface_options(w)
+    w.add_argument("--state", help="folder for saved runs (default: your user data folder)")
+    w.add_argument("--pages", type=int, default=10, help="pages to read per site (default 10)")
+    w.add_argument("--rate", type=float, default=5.0, help="max requests/sec to any one host")
+    w.add_argument("--common-names", action="store_true",
+                   help="also ask public DNS whether everyday names (staging, vpn, ...) exist")
+    w.add_argument("--cve", action="store_true", help="look up disclosed versions in the local CVE seed data")
+    w.add_argument("--fail-on", choices=("new", "any", "never"), default="new",
+                   help="exit 1 on new problems of medium severity or above (default), any, or never")
+    w.add_argument("--audit-log", help="append-only JSONL audit trail path (default: with the saved runs)")
+    w.set_defaults(func=_cmd_watch)
 
     lc = sub.add_parser("checks", help="list available checks")
     lc.set_defaults(func=_cmd_checks)

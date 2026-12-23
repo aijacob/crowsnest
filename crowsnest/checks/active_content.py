@@ -44,6 +44,7 @@ class InlineActiveContentCheck(Check):
     id = "inline-active-content"
     title = "User content served inline as a scriptable type"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         raw_type = response.headers.get("content-type", "")

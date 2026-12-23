@@ -1,0 +1,69 @@
+name: crowsnest watch
+description: Find a domain's public hosts, check the ones you own, and report what changed.
+author: Athul Iyju Jacob
+branding:
+  icon: eye
+  color: blue
+
+inputs:
+  domain:
+    description: The domain to watch, e.g. example.com
+    required: true
+  verify-key:
+    description: Contents of your verify.key, from a repository secret. Without it only public records are read.
+    default: ""
+  slack-webhook:
+    description: Slack incoming webhook for changes
+    default: ""
+  discord-webhook:
+    description: Discord webhook for changes
+    default: ""
+  pages:
+    description: Pages to read per site
+    default: "10"
+  fail-on:
+    description: new, any, or never
+    default: new
+
+outputs:
+  report-dir:
+    description: Folder holding report.html, report.md, report.json and report.sarif
+    value: ${{ steps.watch.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Load earlier runs
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/crowsnest-state
+        key: crowsnest-${{ inputs.domain }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: crowsnest-${{ inputs.domain }}-
+    - name: Watch
+      id: watch
+      shell: bash
+      # Inputs go through the environment, never into the script text.
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        DOMAIN: ${{ inputs.domain }}
+        PAGES: ${{ inputs.pages }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        VERIFY_KEY: ${{ inputs.verify-key }}
+        CROWSNEST_SLACK_WEBHOOK: ${{ inputs.slack-webhook }}
+        CROWSNEST_DISCORD_WEBHOOK: ${{ inputs.discord-webhook }}
+      run: |
+        if [ -n "$VERIFY_KEY" ]; then export CROWSNEST_VERIFY_KEY="$VERIFY_KEY"; fi
+        python -m venv "$RUNNER_TEMP/crowsnest-venv"
+        "$RUNNER_TEMP/crowsnest-venv/bin/pip" install --quiet "$ACTION_PATH"
+        out="$RUNNER_TEMP/crowsnest-report"
+        mkdir -p "$out"
+        echo "report-dir=$out" >> "$GITHUB_OUTPUT"
+        status=0
+        "$RUNNER_TEMP/crowsnest-venv/bin/crowsnest" watch "$DOMAIN" \
+          --state "$RUNNER_TEMP/crowsnest-state" --pages "$PAGES" --fail-on "$FAIL_ON" \
+          --formats html,md,json,sarif --out "$out/report" || status=$?
+        if [ -f "$out/report.md" ]; then cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        exit "$status"

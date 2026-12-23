@@ -73,6 +73,92 @@ crowsnest scan \
 
 Run `crowsnest checks` to list every available check.
 
+## Watch a domain you own
+
+`crowsnest watch` finds every public host a domain has, checks them, and tells you
+what changed since last time.
+
+<img src="https://raw.githubusercontent.com/aijacob/crowsnest/main/assets/report.png" alt="A crowsnest report for a sample domain: what changed since the last run, then the problems to fix first" width="760">
+
+```bash
+crowsnest discover example.com     # public records only, contacts nothing
+crowsnest verify example.com       # prints a TXT record that proves you control it
+crowsnest watch example.com --formats html --out report
+```
+
+**Discovery** reads certificate logs, DNS records and other public indexes, and
+feeds every new name back in. After ownership is proven it also reads your pages,
+scripts, certificates and robots.txt for hosts nobody has listed. Only names
+inside your domain are followed, and hosts and pages are capped, so a run always
+ends.
+
+**Ownership comes first.** No site is contacted until a DNS record proves you
+control the domain. The record is tied to a key on your machine, so someone else's
+record doesn't let you scan their domain. Hosts that run on another company's
+platform, such as a Shopify store, get one ordinary page view and no probes.
+
+**Changes you can trust.** The first run is the baseline. After that you hear about
+new hosts, new and fixed problems, changed name servers and mail records, and hosts
+that moved to another network. An outage is never reported as a fix or a removal:
+a finding is closed only when its check ran again and came back clean, and a name
+counts as gone only when two DNS resolvers agree.
+
+Beyond the site checks below, it reports:
+
+| ID | Looks for |
+|----|-----------|
+| `dangling-dns` | Records pointing at names that no longer exist |
+| `subdomain-takeover` | A platform saying the site behind your subdomain is unclaimed |
+| `spf`, `dmarc` | Missing, broken or unenforced email protection |
+| `domain-expiry`, `transfer-lock` | Registration ending soon, or not locked against transfer |
+| `exposed-service`, `host-cve` | Databases, remote desktop and similar on record at Shodan InternetDB |
+| `private-address`, `test-site` | Internal addresses in public DNS, open staging sites |
+| `dnssec`, `caa` | Optional DNS protections that are off |
+
+Useful options: `--pages 25` reads more of each site, `--common-names` also asks
+public DNS about everyday names like `staging` and `vpn`, and `--import-bbot
+output.json` adds the names and findings from a [BBOT](https://github.com/blacklanternsecurity/bbot)
+scan. Set `CROWSNEST_SLACK_WEBHOOK` or `CROWSNEST_DISCORD_WEBHOOK` to be told when
+something changes.
+
+Optional API keys add sources: `VIRUSTOTAL_API_KEY`, `SECURITYTRAILS_API_KEY`,
+`OTX_API_KEY`, `SHODAN_API_KEY`, `CHAOS_API_KEY`, `CERTSPOTTER_API_KEY`,
+`URLSCAN_API_KEY`.
+
+**Privacy:** discovery asks third-party services about your domain, so they see
+that someone looked it up. Limit them with `--sources crtsh,certspotter`.
+
+### Every morning, in GitHub Actions
+
+```yaml
+name: Watch
+on:
+  schedule: [{ cron: "17 5 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aijacob/crowsnest@v0.5.0
+        with:
+          domain: example.com
+          verify-key: ${{ secrets.CROWSNEST_VERIFY_KEY }}
+          slack-webhook: ${{ secrets.SLACK_WEBHOOK }}
+```
+
+The report appears in the run summary. Use a private repository: run summaries and
+the saved history are visible to anyone who can read the repository.
+
+### crowsnest or BBOT?
+
+BBOT is a recon framework for penetration testers and bug bounty hunters. It has far
+more modules and goes much deeper, including brute-forcing and intrusive tests. Use
+it for an engagement. crowsnest is for the person who owns the domain and wants a
+short, reliable list of what to fix and what changed, on any operating system, with
+two dependencies.
+
 ## Checks
 
 | ID | Looks for | Mode |
@@ -91,6 +177,10 @@ Run `crowsnest checks` to list every available check.
 | `inline-active-content` | Uploaded SVG, HTML or XML served inline without a sandbox or attachment disposition | passive |
 | `url-text-reflection` | Message parameters (`?error=`, `?message=`) shown back on the page, using a harmless marker | active |
 | `exposed-token` | Telegram bot tokens in pages, scripts or error output (shown masked) | passive |
+| `exposed-files` | `.env`, `.git`, backups, logs and similar, confirmed by their contents | active |
+| `exposed-secret` | Live keys (Stripe, GitHub, AWS, OpenAI, Supabase and more) in pages, scripts and source maps (shown masked, never tested) | active |
+| `js-library` | jQuery, Bootstrap, Lodash and others older than a published security fix | passive |
+| `security-txt` | Missing or expired security contact file | active |
 
 Active checks send only benign, read-only probes. For vulnerability classes that
 offensive scanners *exploit* (e.g. open redirect), crowsnest *detects* the risk
@@ -138,6 +228,10 @@ cli.py ─► engine.py ─► ScopedClient (http.py) ─► target
            findings.dedupe() ─► report.render() ─► json / sarif / html / csv / junit
 ```
 
+`crowsnest watch` adds `crowsnest/surface/` in front of the engine: `sources.py` and
+`dns.py` feed `discover.py`, `ownership.py` decides whether sites may be contacted,
+and `snapshot.py` compares the result with the last run.
+
 Adding a check: subclass `crowsnest.checks.base.Check`, implement `analyze`
 (passive) or `probe` (active), return `Finding`s with real evidence, and register
 it in `crowsnest/checks/__init__.py`.
@@ -149,8 +243,8 @@ pytest
 ```
 
 The suite runs fully offline: scope logic, the SSRF guard, checks against
-synthetic responses, fingerprint/dedupe, every report format, diff, and the
-installment-2 modules. CI runs it on Python 3.9 through 3.13.
+synthetic responses, fingerprint/dedupe, every report format, diff, and full
+`watch` runs against a simulated internet with outages and hostile pages. CI runs it on Python 3.9 through 3.13.
 
 ## Safety
 

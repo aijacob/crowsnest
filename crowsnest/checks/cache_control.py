@@ -13,6 +13,7 @@ class CacheControlCheck(Check):
     id = "cache-control"
     title = "Sensitive response may be cacheable"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         if "set-cookie" not in response.headers:

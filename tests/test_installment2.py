@@ -94,7 +94,7 @@ def test_notify_dispatch_uses_transport():
 # ---- Authenticated session (client headers) ----
 
 @pytest.mark.asyncio
-async def test_scoped_client_sends_auth_headers(monkeypatch):
+async def test_scoped_client_sends_auth_headers():
     from crowsnest.audit import AuditLog
     from crowsnest.http import ScopedClient
     from crowsnest.scope import Scope
@@ -103,14 +103,13 @@ async def test_scoped_client_sends_auth_headers(monkeypatch):
     scope.resolver = lambda *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))]
     seen = {}
 
-    async def fake_request(self, method, url, **kw):
-        seen["auth"] = self.headers.get("authorization")
-        return httpx.Response(200, request=httpx.Request(method, url))
+    def answer(request):
+        seen["auth"] = request.headers.get("authorization")
+        return httpx.Response(200)
 
-    client = ScopedClient(scope, AuditLog(), auth_headers={"Authorization": "Bearer t0ken"})
-    monkeypatch.setattr(type(client._client), "request", fake_request)
-    await client.get("https://example.com/")
-    await client._client.aclose()
+    async with ScopedClient(scope, AuditLog(), auth_headers={"Authorization": "Bearer t0ken"},
+                            transport=httpx.MockTransport(answer)) as client:
+        await client.get("https://example.com/")
     assert seen["auth"] == "Bearer t0ken"
 
 

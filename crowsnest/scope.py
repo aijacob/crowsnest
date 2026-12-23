@@ -54,7 +54,9 @@ class Scope:
     def _ip_is_blocked(self, ip: str) -> bool:
         if self.allow_private:
             return False
-        addr = ipaddress.ip_address(ip)
+        addr = ipaddress.ip_address(ip.split("%")[0])
+        mapped = getattr(addr, "ipv4_mapped", None)  # ::ffff:127.0.0.1 is 127.0.0.1
+        addr = mapped or addr
         return (
             addr.is_private
             or addr.is_loopback
@@ -62,7 +64,22 @@ class Scope:
             or addr.is_reserved
             or addr.is_multicast
             or addr.is_unspecified
+            or not addr.is_global  # e.g. 100.64.0.0/10, carrier-grade NAT
         )
+
+    def safe_ips(self, host: str) -> list[str]:
+        """Addresses for `host`, refusing the host if any of them is blocked.
+
+        Connections are made to the addresses returned here rather than resolving
+        the name a second time, so DNS cannot answer differently in between."""
+        ips = self._resolve_ips(host)
+        for ip in ips:
+            if self._ip_is_blocked(ip):
+                raise ScopeError(
+                    f"{host} resolves to blocked address {ip} "
+                    f"(set allow_private: true in scope to override)"
+                )
+        return ips
 
     def check(self, url: str) -> None:
         """Raise ScopeError unless `url` is authorized. Call before every request."""
@@ -74,12 +91,7 @@ class Scope:
             raise ScopeError(f"no host in url: {url!r}")
         if not self._host_in_allowlist(host):
             raise ScopeError(f"host not in authorized scope: {host}")
-        for ip in self._resolve_ips(host):
-            if self._ip_is_blocked(ip):
-                raise ScopeError(
-                    f"{host} resolves to blocked address {ip} "
-                    f"(set allow_private: true in scope to override)"
-                )
+        self.safe_ips(host)
 
     def allows(self, url: str) -> bool:
         try:
