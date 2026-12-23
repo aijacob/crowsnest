@@ -12,7 +12,7 @@ import pytest
 from crowsnest import cli
 from crowsnest.audit import AuditLog
 from crowsnest.checks import tls_config
-from crowsnest.surface import bbot, ownership, providers, sources
+from crowsnest.surface import bbot, nuclei, ownership, providers, sources
 from crowsnest.surface.dns import TYPES, Resolver, parse
 from crowsnest.surface.names import DomainError, clean, extract, parse_domain
 from crowsnest.surface.render import FORMATS, grade, issues, render, to_html, to_markdown, to_terminal
@@ -33,6 +33,9 @@ class World:
             (f"mail.{D}", "A"): [WEB], (D, "NS"): ["ns1.host.test."], ("ns1.host.test", "A"): [WEB],
             (D, "TXT"): ["v=spf1 a -all"], (f"_dmarc.{D}", "TXT"): ["v=DMARC1; p=reject"],
             (D, "CAA"): ['0 issue "letsencrypt.org"'], (D, "DS"): ["1 13 2 AA"],
+            (f"_mta-sts.{D}", "TXT"): ["v=STSv1; id=20261201000000Z"],
+            (f"_smtp._tls.{D}", "TXT"): ["v=TLSRPTv1; rua=mailto:tls@" + D],
+            (f"default._domainkey.{D}", "TXT"): ["v=DKIM1; k=rsa; p=MIIBIjANBgkq"],
         }
         self.alias = {}
         self.broken = set()        # names whose lookups fail
@@ -42,11 +45,17 @@ class World:
         self.no_https = set()
         self.dead = set()
         self.contacted = []
+        self.ct_rows = []
         self.asn = {WEB: "64500", OTHER: "64501"}
         self.ports = {}
 
     def verify(self, domain=D, key=KEY):
         self.dns[(f"_crowsnest.{domain}", "TXT")] = [ownership.token(domain, key)]
+
+    def issue(self, names, not_before, issuer="Let's Encrypt", serial=None):
+        self.ct_rows.append({"name_value": "\n".join(names), "not_before": not_before,
+                             "issuer_name": f"C=US, O={issuer}, CN=R3",
+                             "serial_number": serial or str(len(self.ct_rows) + 1)})
 
     def page(self, host, body="<title>Hi</title>", status=200, path="/", **headers):
         self.dns.setdefault((host, "A"), [WEB])
@@ -80,6 +89,8 @@ class World:
         if host in ("cloudflare-dns.com", "dns.google"):
             return httpx.Response(200, json=self._dns(q["name"], q["type"]))
         if host == "crt.sh":
+            if "exclude" in q:
+                return httpx.Response(200, json=self.ct_rows)
             return httpx.Response(200, json=[{"name_value": "\n".join(self.certs), "common_name": D}])
         if host == "internetdb.shodan.io":
             info = self.ports.get(request.url.path[1:])
@@ -362,6 +373,28 @@ def test_good_domain_is_clean():
     assert grade(doc)[0] == ""  # never graded on public records alone
 
 
+def test_email_hygiene_reported_only_when_mail_is_configured():
+    bare = World()
+    for k in (f"_mta-sts.{D}", f"_smtp._tls.{D}", f"default._domainkey.{D}"):
+        bare.dns.pop((k, "TXT"), None)
+    doc = run(bare)
+    ids = {f["check_id"] for f in doc["findings"]}
+    assert {"mta-sts", "tls-rpt", "dkim"} <= ids
+    # A domain that takes no mail should not be nagged about mail protections.
+    nomail = World()
+    nomail.dns[(D, "MX")] = []
+    for k in (f"_mta-sts.{D}", f"_smtp._tls.{D}", f"default._domainkey.{D}"):
+        nomail.dns.pop((k, "TXT"), None)
+    assert not {f["check_id"] for f in run(nomail)["findings"]} & {"mta-sts", "tls-rpt", "dkim"}
+
+
+def test_custom_dkim_selector_is_accepted():
+    w = World()
+    w.dns.pop((f"default._domainkey.{D}", "TXT"), None)
+    w.dns[(f"k1._domainkey.{D}", "TXT")] = ["v=DKIM1; k=rsa; p=AAAB"]
+    assert not [f for f in run(w)["findings"] if f["check_id"] == "dkim"]
+
+
 def test_failed_lookup_is_not_a_missing_record():
     w = World()
     w.broken = {f"_dmarc.{D}", D}
@@ -557,6 +590,20 @@ def test_cli_watch_exit_codes_and_alerts(cli_world, monkeypatch, tmp_path, capsy
     assert "hooks.example" not in capsys.readouterr().err
 
 
+def test_cli_email_alert(cli_world, monkeypatch, tmp_path):
+    sent = {}
+    monkeypatch.setenv("CROWSNEST_SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("CROWSNEST_EMAIL_TO", "sec@example.com, ops@example.com")
+    monkeypatch.setattr("crowsnest.notify.send_email",
+                        lambda text, **kw: sent.update(text=text, to=kw["recipients"]))
+    args = ["watch", D, "--state", str(tmp_path), "--rate", "0"]
+    cli.main(args)                      # baseline, no changes, no email
+    assert not sent
+    cli_world.page(f"www.{D}", "SECRET_KEY=a\nDB_PASSWORD=b\n", path="/.env")
+    cli.main(args)
+    assert sent["to"] == ["sec@example.com", "ops@example.com"] and "New problem" in sent["text"]
+
+
 def test_cli_discover_contacts_nothing_and_saves_nothing(cli_world, tmp_path):
     assert cli.main(["discover", D]) == 0
     assert cli_world.contacted == [] and not (tmp_path / "data").exists()
@@ -567,6 +614,79 @@ def test_cli_rejects_bad_input():
                  ["discover", D, "--formats", "html"]):
         with pytest.raises(SystemExit):
             cli.main(argv)
+
+
+def _today():
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def test_certificate_watch_alerts_on_new_certs(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.issue([D, f"www.{D}"], _today())
+    first = run(w, store)
+    assert first["certs_ok"] and len(first["certs"]) == 1 and first["changes"] == []
+    # A new certificate for a host not in the inventory is an alert.
+    w.issue([f"vpn-new.{D}"], _today(), issuer="DigiCert")
+    doc = run(w, store)
+    cert_changes = [c for c in doc["changes"] if c["kind"] == "cert-new"]
+    assert len(cert_changes) == 1
+    assert "vpn-new" in cert_changes[0]["text"] and cert_changes[0]["level"] == "alert"
+
+
+def test_certificate_outage_pauses_alerts(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.issue([D], _today())
+    run(w, store)
+    w.down = {"crt.sh"}
+    doc = run(w, store)
+    assert not doc["certs_ok"]
+    assert not [c for c in doc["changes"] if c["kind"] == "cert-new"]
+    assert "certificate transparency log could not be read" in to_html(doc)
+
+
+def test_lookalike_domains_found_and_fixed(tmp_path):
+    from crowsnest.surface import typosquat
+    variant = next(v for v in typosquat.variants(D) if v.endswith(".com"))
+    w, store = World(), Store(tmp_path, D)
+    w.dns[(variant, "A")] = [OTHER]
+    w.dns[(variant, "MX")] = ["10 mail." + variant + "."]
+    doc = run(w, store, lookalikes=True)
+    look = [f for f in doc["findings"] if f["check_id"] == "lookalike-domain"]
+    assert any(f["url"] == f"dns://{variant}/" and f["severity"] == "low" for f in look)
+    # If it stops resolving and we rescan, it is reported fixed.
+    del w.dns[(variant, "A")]
+    del w.dns[(variant, "MX")]
+    assert "Fixed: Lookalike domain is registered" in texts(run(w, store, lookalikes=True))
+
+
+def test_lookalikes_off_by_default():
+    assert not [f for f in run(World())["findings"] if f["check_id"] == "lookalike-domain"]
+
+
+def test_lookalike_not_rechecked_when_scan_skipped(tmp_path):
+    from crowsnest.surface import typosquat
+    variant = next(v for v in typosquat.variants(D) if v.endswith(".com"))
+    w, store = World(), Store(tmp_path, D)
+    w.dns[(variant, "A")] = [OTHER]
+    run(w, store, lookalikes=True)
+    doc = run(w, store, lookalikes=False)  # not rescanned
+    look = [f for f in doc["findings"] if f["check_id"] == "lookalike-domain"]
+    assert look and look[0]["rechecked"] is False  # carried forward, not declared fixed
+
+
+def test_nuclei_import(tmp_path):
+    path = tmp_path / "nuclei.jsonl"
+    rows = [{"template-id": "tech-detect", "info": {"name": "Nginx", "severity": "info"},
+             "host": f"www.{D}", "matched-at": f"https://www.{D}/"},
+            {"template-id": "exposed-panel", "info": {"name": "Admin", "severity": "high"},
+             "host": f"www.{D}", "matched-at": f"https://www.{D}/admin"},
+            {"template-id": "x", "info": {"name": "n", "severity": "low"}, "host": "other.example"}]
+    path.write_text("\n".join(map(json.dumps, rows)))
+    names, findings = nuclei.load(path, D)
+    assert names == {f"www.{D}"} and {f.severity for f in findings} == {"info", "high"}
+    w = World()
+    doc = run(w, nuclei_files=[str(path)])
+    assert [f for f in doc["findings"] if f["check_id"] == "nuclei"]
 
 
 def test_issues_group_places():

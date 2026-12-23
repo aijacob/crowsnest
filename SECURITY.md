@@ -40,6 +40,14 @@ finding is a different, and riskier, kind of tool.
 - Exposed files are confirmed from their first 64 KB and not kept. Reports name the
   variables in an exposed `.env`, never their values. Leaked keys are masked and are
   never tried against the service they belong to.
+- `exposed-panel` only ever sends GET requests and never submits a login or credential;
+  it confirms each interface from a signature in the page body.
+- `api-exposure` sends exactly one GraphQL request, a standard read-only introspection
+  query. No query, mutation or payload is ever run against your data.
+- Lookalike-domain discovery and the certificate transparency watch read public DNS and
+  logs only. They never contact the lookalike's or certificate's hosts.
+- Imported BBOT and Nuclei findings are kept as unconfirmed and clearly labelled;
+  crowsnest runs none of those tools and ships no exploit engine.
 - Saved runs list your open problems. They are written readable only by you.
 
 ## Operator-safety features

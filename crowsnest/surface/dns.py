@@ -35,6 +35,7 @@ class Answer:
     status: int = UNKNOWN
     records: list[str] = field(default_factory=list)
     chain: list[str] = field(default_factory=list)  # CNAME targets, in order
+    authenticated: bool = False  # the resolver validated DNSSEC for this answer (AD flag)
 
     @property
     def known(self) -> bool:
@@ -71,6 +72,7 @@ def parse(name: str, rtype: str, doc: dict) -> Answer:
     if status not in (NOERROR, NXDOMAIN):
         return ans
     ans.status = status
+    ans.authenticated = bool(doc.get("AD"))
     for rec in doc.get("Answer") or []:
         if not isinstance(rec, dict) or not isinstance(rec.get("data"), str):
             continue

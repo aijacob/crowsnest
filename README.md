@@ -109,16 +109,22 @@ Beyond the site checks below, it reports:
 |----|-----------|
 | `dangling-dns` | Records pointing at names that no longer exist |
 | `subdomain-takeover` | A platform saying the site behind your subdomain is unclaimed |
-| `spf`, `dmarc` | Missing, broken or unenforced email protection |
+| `spf`, `dmarc`, `mta-sts`, `tls-rpt`, `dkim` | Missing, broken or unenforced email protection |
 | `domain-expiry`, `transfer-lock` | Registration ending soon, or not locked against transfer |
 | `exposed-service`, `host-cve` | Databases, remote desktop and similar on record at Shodan InternetDB |
 | `private-address`, `test-site` | Internal addresses in public DNS, open staging sites |
 | `dnssec`, `caa` | Optional DNS protections that are off |
+| `lookalike-domain` | Registered domains that impersonate yours (with `--lookalikes`) |
+
+`watch` also reads certificate transparency logs every run and tells you when a new
+certificate is issued for your domain, which catches shadow IT and mis-issuance early.
 
 Useful options: `--pages 25` reads more of each site, `--common-names` also asks
-public DNS about everyday names like `staging` and `vpn`, and `--import-bbot
-output.json` adds the names and findings from a [BBOT](https://github.com/blacklanternsecurity/bbot)
-scan. Set `CROWSNEST_SLACK_WEBHOOK` or `CROWSNEST_DISCORD_WEBHOOK` to be told when
+public DNS about everyday names like `staging` and `vpn`, `--lookalikes` finds
+registered domains that impersonate yours, and `--import-bbot output.json` or
+`--import-nuclei results.jsonl` folds in a [BBOT](https://github.com/blacklanternsecurity/bbot)
+or Nuclei scan. Set `CROWSNEST_SLACK_WEBHOOK`, `CROWSNEST_DISCORD_WEBHOOK`, or an
+SMTP target (`CROWSNEST_SMTP_HOST` plus `CROWSNEST_EMAIL_TO`) to be told when
 something changes.
 
 Optional API keys add sources: `VIRUSTOTAL_API_KEY`, `SECURITYTRAILS_API_KEY`,
@@ -141,7 +147,7 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     steps:
-      - uses: aijacob/crowsnest@v0.5.0
+      - uses: aijacob/crowsnest@v0.6.0
         with:
           domain: example.com
           verify-key: ${{ secrets.CROWSNEST_VERIFY_KEY }}
@@ -157,7 +163,10 @@ BBOT is a recon framework for penetration testers and bug bounty hunters. It has
 more modules and goes much deeper, including brute-forcing and intrusive tests. Use
 it for an engagement. crowsnest is for the person who owns the domain and wants a
 short, reliable list of what to fix and what changed, on any operating system, with
-two dependencies.
+two dependencies. It deliberately stays on the defensive side of the line: it
+detects a weakness with one honest request and never weaponizes it. If you want
+exploitation, brute-forcing or fuzzing, run BBOT or Nuclei and import the results
+with `--import-bbot` or `--import-nuclei`.
 
 ## Checks
 
@@ -181,6 +190,8 @@ two dependencies.
 | `exposed-secret` | Live keys (Stripe, GitHub, AWS, OpenAI, Supabase and more) in pages, scripts and source maps (shown masked, never tested) | active |
 | `js-library` | jQuery, Bootstrap, Lodash and others older than a published security fix | passive |
 | `security-txt` | Missing or expired security contact file | active |
+| `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list) | active |
+| `api-exposure` | Public API docs (Swagger/OpenAPI) and enabled GraphQL introspection | active |
 
 Active checks send only benign, read-only probes. For vulnerability classes that
 offensive scanners *exploit* (e.g. open redirect), crowsnest *detects* the risk

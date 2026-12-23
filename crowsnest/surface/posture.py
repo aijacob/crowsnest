@@ -94,6 +94,40 @@ def _dmarc(facts: DomainFacts, v: Verdict) -> None:
               "Once the reports show your real mail passing, move to p=quarantine, then p=reject.", "policy")
 
 
+def _takes_mail(facts: DomainFacts) -> bool:
+    return facts.mx.known and any(r.split()[-1] not in ("", "0") for r in facts.mx.records if r.split())
+
+
+def _email_hygiene(facts: DomainFacts, v: Verdict) -> None:
+    """Delivery and anti-spoofing protections that sit alongside SPF and DMARC. These
+    only matter for a domain that actually sends or receives mail."""
+    d = facts.domain
+    if not _takes_mail(facts):
+        return
+    if facts.mta_sts and facts.mta_sts.known:
+        v.checked(d, "mta-sts")
+        if not any(r.lower().startswith("v=stsv1") for r in facts.mta_sts.records):
+            v.add("mta-sts", d, "low", "No MTA-STS policy",
+                  f"{d} receives mail but publishes no MTA-STS record at _mta-sts.{d}.",
+                  "Publish an MTA-STS policy in enforce mode, so senders refuse to deliver your mail over "
+                  "an unencrypted or tampered connection.", "missing")
+    if facts.tls_rpt and facts.tls_rpt.known:
+        v.checked(d, "tls-rpt")
+        if not any(r.lower().startswith("v=tlsrptv1") for r in facts.tls_rpt.records):
+            v.add("tls-rpt", d, "info", "No TLS reporting for mail",
+                  f"{d} has no TLS-RPT record at _smtp._tls.{d}.",
+                  "Add a TLS-RPT record so you are told when other servers fail to deliver your mail "
+                  "securely.", "missing")
+    if facts.dkim_known:
+        v.checked(d, "dkim")
+        if not facts.dkim_selectors:
+            v.add("dkim", d, "low", "No DKIM signature found",
+                  f"{d} sends mail but none of the common DKIM selectors resolve. If you sign with a "
+                  "custom selector, this is a false alarm.",
+                  "Turn on DKIM signing with your mail provider and publish the key it gives you.",
+                  "missing", "tentative")
+
+
 def _registration(facts: DomainFacts, v: Verdict, now: datetime) -> None:
     rdap = facts.rdap
     if not rdap:
@@ -198,6 +232,7 @@ def judge(facts: DomainFacts, hosts: list[Host], now: datetime | None = None) ->
     v = Verdict()
     _spf(facts, v)
     _dmarc(facts, v)
+    _email_hygiene(facts, v)
     _registration(facts, v, now or datetime.now(timezone.utc))
     _dns_hygiene(facts, v)
     _hosts(hosts, facts.domain, v)

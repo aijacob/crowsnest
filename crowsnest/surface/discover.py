@@ -19,6 +19,18 @@ from . import providers, sources
 from .dns import Answer, Resolver
 from .names import clean, extract, in_domain, is_public_ip, parents
 
+# Selectors mail providers use by default, so an existing DKIM key can be found without
+# guessing the custom ones. Absence across all of these is a hint, not proof.
+COMMON_DKIM = ("default", "google", "selector1", "selector2", "s1", "s2", "k1", "k2", "mail",
+               "dkim", "mandrill", "mxvault", "zoho", "zmail", "smtp", "mta", "email", "fm1",
+               "protonmail", "scph0", "turbo-smtp", "sendgrid")
+
+
+def _is_dkim(records: list[str]) -> bool:
+    import re as _re
+    return any(_re.search(r"(?:^|;)\s*(?:v=DKIM1|k=[a-z]|p=[A-Za-z0-9+/])", r) for r in records)
+
+
 SRV_NAMES = ("_autodiscover._tcp", "_sip._tls", "_sipfederationtls._tcp", "_submission._tcp",
              "_submissions._tcp", "_imaps._tcp", "_caldavs._tcp", "_carddavs._tcp",
              "_matrix._tcp", "_xmpp-client._tcp", "_minecraft._tcp")
@@ -88,6 +100,10 @@ class DomainFacts:
     missing_mx: list[str] = field(default_factory=list)
     missing_ns: list[str] = field(default_factory=list)
     servers_known: bool = True  # every mail and name server lookup got an answer
+    mta_sts: Answer | None = None
+    tls_rpt: Answer | None = None
+    dkim_selectors: list[str] = field(default_factory=list)
+    dkim_known: bool = False  # at least one selector lookup got a clear answer
 
 
 def spf_records(txt: list[str]) -> list[str]:
@@ -306,10 +322,14 @@ class Discovery:
             unknown.extend(n for n, a in zip(valid, found) if not a.known)
             return [n for n, a in zip(valid, found) if a.nxdomain]
 
+        mta_sts, tls_rpt = await asyncio.gather(q(f"_mta-sts.{d}", "TXT"), q(f"_smtp._tls.{d}", "TXT"))
+        dkim = await asyncio.gather(*(q(f"{s}._domainkey.{d}", "TXT") for s in COMMON_DKIM))
+        dkim_sel = [s for s, a in zip(COMMON_DKIM, dkim) if _is_dkim(a.records)]
         spf, rdap, missing_mx, missing_ns = await asyncio.gather(
             walk_spf(self.dns, d), fetch_rdap(self.client, d), missing(mx_hosts), missing(ns.records))
         return DomainFacts(d, mx, ns, txt, dmarc, caa, ds, spf, rdap, missing_mx, missing_ns,
-                           not unknown)
+                           not unknown, mta_sts=mta_sts, tls_rpt=tls_rpt, dkim_selectors=dkim_sel,
+                           dkim_known=any(a.known for a in dkim))
 
     async def exposure(self) -> None:
         """Open ports already on record at Shodan's free InternetDB. No port is touched."""

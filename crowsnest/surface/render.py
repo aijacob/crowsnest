@@ -87,6 +87,9 @@ def coverage(doc: dict) -> list[str]:
     if unsure:
         notes.append(f"DNS gave no clear answer for {', '.join(unsure[:5])}"
                      + (f" and {len(unsure) - 5} more." if len(unsure) > 5 else "."))
+    if doc.get("cert_watch") and not doc.get("certs_ok"):
+        notes.append("The certificate transparency log could not be read, so new-certificate "
+                     "alerts are paused for this run.")
     stale = sum(not f["rechecked"] for f in doc["findings"])
     if stale:
         notes.append(f"{stale} earlier finding{'s' if stale != 1 else ''} could not be rechecked this time "
@@ -289,8 +292,10 @@ def to_html(doc: dict) -> str:
                  f"<tbody>{''.join(rows)}</tbody></table></div>")
     notes = coverage(doc)
     ok = [s["name"] for s in doc["sources"] if s["ok"]]
+    cert_line = (f" {len(doc['certs'])} certificate(s) seen in CT logs in the last 120 days."
+                 if doc.get("certs_ok") else "")
     parts.append("<h2>What this run covered</h2>"
-                 f"<p>Public sources that answered: {e(', '.join(ok) or 'none')}.</p>"
+                 f"<p>Public sources that answered: {e(', '.join(ok) or 'none')}.{e(cert_line)}</p>"
                  + (f"<ul>{''.join(f'<li>{e(n)}</li>' for n in notes)}</ul>" if notes else "")
                  + f"<p class='no'>{e(meaning)}</p>")
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"

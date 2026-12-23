@@ -19,7 +19,7 @@ from ..engine import Engine
 from ..findings import SEVERITIES, Finding, dedupe, normalize_url
 from ..http import USER_AGENT
 from ..scope import Scope
-from . import bbot, ownership, posture, providers, snapshot
+from . import bbot, certs, nuclei, ownership, posture, providers, snapshot, typosquat
 from .discover import Discovery, DomainFacts, Host
 from .dns import Resolver
 from .names import extract
@@ -41,6 +41,9 @@ class Options:
     site_checks: bool = True
     cve: bool = False
     bbot_files: list[str] = field(default_factory=list)
+    nuclei_files: list[str] = field(default_factory=list)
+    cert_watch: bool = True
+    lookalikes: bool = False
     allow_private: bool = False
 
 
@@ -76,6 +79,9 @@ class Watcher:
         self.domain, self.opt = domain, options or Options()
         self.store, self.audit = store, audit or AuditLog()
         self.transport, self.say = transport, say
+        self._certs: list[dict] = []
+        self._certs_ok = False
+        self._lookalikes_run = False
         self.scope = Scope(hosts={domain, f"*.{domain}"}, allow_private=self.opt.allow_private)
         if scope_resolver:
             self.scope.resolver = scope_resolver
@@ -93,10 +99,11 @@ class Watcher:
             if previous:
                 found.add([n for n, h in previous["hosts"].items() if h["state"] != "gone"], "last-run")
             imported: list[Finding] = []
-            for path in self.opt.bbot_files:
-                names, findings = bbot.load(path, self.domain)
-                found.add(names, "bbot")
-                imported += findings
+            for loader, paths in ((bbot.load, self.opt.bbot_files), (nuclei.load, self.opt.nuclei_files)):
+                for path in paths:
+                    names, findings = loader(path, self.domain)
+                    found.add(names, "bbot" if loader is bbot.load else "nuclei")
+                    imported += findings
 
             self.say("Reading public records")
             await found.from_sources(self.opt.sources)
@@ -114,10 +121,32 @@ class Watcher:
                 await self._check_sites(found, previous)
                 await found.exposure()
 
+            if self.opt.cert_watch:
+                self.say("Reading certificate transparency logs")
+                found_certs, ok = await certs.recent(client, self.domain)
+                self._certs_ok = ok
+                self._certs = [c.to_dict() for c in found_certs] if ok else (previous or {}).get("certs", [])
+            extra: list[Finding] = []
+            if self.opt.lookalikes:
+                self.say("Checking for lookalike domains")
+                looks, _ = await typosquat.find(dns, self.domain)
+                self._lookalikes_run = True
+                extra = [self._lookalike_finding(l) for l in looks]
+
         verdict = posture.judge(facts, list(found.hosts.values()))
         self._judge_sites(found, verdict)
-        findings = dedupe(verdict.findings + self.sites.findings + imported)
+        findings = dedupe(verdict.findings + self.sites.findings + imported + extra)
         return self._assemble(started, previous, proven, found, facts, verdict, findings)
+
+    def _lookalike_finding(self, look: "typosquat.Lookalike") -> Finding:
+        mail = " and is set up to receive mail" if look.has_mx else ""
+        return Finding(
+            check_id="lookalike-domain", title="Lookalike domain is registered",
+            severity="low" if look.has_mx else "info", url=f"dns://{look.name}/",
+            evidence=f"{look.name} resolves to {', '.join(look.ips[:3]) or 'a host'}{mail}.",
+            remediation="Check who owns it. If it is not you, watch it for phishing and consider "
+                        "registering it defensively or filing a takedown.",
+            confidence="tentative", key=look.name)
 
     # ---- the only part that contacts your sites ----
 
@@ -208,15 +237,17 @@ class Watcher:
 
     # ---- results ----
 
-    def _rechecked(self, found: Discovery, ran: set[tuple[str, str]], imported: bool):
+    def _rechecked(self, found: Discovery, ran: set[tuple[str, str]]):
         def decide(f: dict) -> bool:
             check, url = f["check_id"], f["url"]
             name = urlsplit(url).hostname or ""
+            if check == "lookalike-domain":
+                return self._lookalikes_run  # if we rescanned, an absent one is genuinely gone
+            if check in ("bbot", "nuclei"):
+                return bool(self.opt.bbot_files if check == "bbot" else self.opt.nuclei_files)
             host: Host | None = found.hosts.get(name)
             if host is None or host.state in ("gone", "no-address"):
                 return True  # the thing it was about is not there any more
-            if check == "bbot":
-                return imported
             if check in REGISTRY or check == "cve-known":
                 if host.state == "dangling":
                     return True
@@ -242,7 +273,7 @@ class Watcher:
                 f["seen_on"] = {"ips": host.ips, "networks": host.networks}
         merged, fixed = snapshot.merge_findings(
             (previous or {}).get("findings", []), current,
-            self._rechecked(found, verdict.ran, bool(self.opt.bbot_files)), now)
+            self._rechecked(found, verdict.ran), now)
         rank = {s: i for i, s in enumerate(SEVERITIES)}
         merged.sort(key=lambda f: (-rank[f["severity"]], f["confidence"] != "firm", f["title"], f["url"]))
 
@@ -264,6 +295,15 @@ class Watcher:
                         for r in found.source_results],
             "unreachable": dict(sorted(self.sites.unreachable.items())),
             "truncated": found.truncated,
+            "certs": self._certs,
+            "cert_watch": self.opt.cert_watch,
+            "certs_ok": self._certs_ok,
+            "lookalikes_checked": self._lookalikes_run,
+            "email": {
+                "mta_sts": listed(facts.mta_sts) if facts.mta_sts else None,
+                "tls_rpt": listed(facts.tls_rpt) if facts.tls_rpt else None,
+                "dkim_selectors": facts.dkim_selectors,
+            },
             "previous": (previous or {}).get("finished"),
         }
         doc["changes"] = snapshot.compare(previous, doc, fixed) if previous else []

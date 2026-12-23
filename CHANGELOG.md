@@ -2,6 +2,34 @@
 
 All notable changes to crowsnest are documented here.
 
+## [0.6.0]
+
+Deeper defensive coverage for `watch` and `discover`, all still single honest requests
+or passive lookups. No exploitation, brute-forcing or evasion was added, by design.
+
+### Added
+- **Email and DNS hygiene:** MTA-STS, TLS-RPT and DKIM selector discovery, alongside the
+  existing SPF and DMARC checks. Reported only for domains that actually handle mail.
+- **`exposed-panel`:** detects management and database interfaces reachable from the
+  internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user
+  list). GET only; never submits a credential.
+- **`api-exposure`:** public Swagger/OpenAPI documentation, and GraphQL introspection
+  left enabled (one standard read-only introspection query, nothing else).
+- **Certificate transparency watch:** `watch` reads CT logs each run and reports newly
+  issued certificates, loudest when one covers a host not in your inventory. An outage
+  pauses the alerts instead of faking a quiet result.
+- **Lookalike domains** (`--lookalikes`): finds registered domains that impersonate
+  yours by omitted, swapped or substituted characters and alternate endings.
+- **Nuclei import** (`--import-nuclei`): folds a Nuclei `-jsonl` scan's findings in as
+  unconfirmed, the same way BBOT results are imported.
+- **Email alerts:** an SMTP channel (`CROWSNEST_SMTP_HOST` plus `CROWSNEST_EMAIL_TO`)
+  alongside the Slack and Discord webhooks.
+- More exposed-file signatures: docker-compose, CI config, private SSH keys, VS Code
+  deploy credentials.
+
+### Security
+- The GraphQL and panel probes are read-only by construction (see SECURITY.md).
+
 ## [0.5.0]
 
 Attack surface monitoring for domains you own.

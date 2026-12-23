@@ -62,6 +62,20 @@ FILES: tuple[_File, ...] = (
           "Delete .DS_Store and block dotfiles on the web server."),
     _File("/actuator/env", _rx(r'"propertySources"\s*:'), "Spring Boot settings are public", "high",
           "Require a login for /actuator, or expose only the health endpoint."),
+    _File("/docker-compose.yml", _rx(r"^services:"), "docker-compose file is public", "medium",
+          "Remove it from the web root. It often names images, ports and environment secrets."),
+    _File("/docker-compose.yaml", _rx(r"^services:"), "docker-compose file is public", "medium",
+          "Remove it from the web root. It often names images, ports and environment secrets."),
+    _File("/.gitlab-ci.yml", _rx(r"^(stages|script|image|variables):"), "CI pipeline file is public", "low",
+          "Remove it from the web root; it can reveal build steps and deploy targets."),
+    _File("/.ssh/id_rsa", _rx(r"-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"),
+          "Private SSH key is public", "critical",
+          "Remove it from the web root and rotate the key pair on every host that trusted it."),
+    _File("/id_rsa", _rx(r"-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"),
+          "Private SSH key is public", "critical",
+          "Remove it from the web root and rotate the key pair on every host that trusted it."),
+    _File("/.vscode/sftp.json", _rx(r'"(?:password|privateKeyPath)"\s*:'), "Deploy credentials are public",
+          "critical", _ROTATE),
 )
 
 

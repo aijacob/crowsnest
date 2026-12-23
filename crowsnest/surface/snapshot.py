@@ -140,6 +140,26 @@ def compare_records(domain: str, previous: dict, current: dict) -> list[dict]:
     return changes
 
 
+def compare_certs(previous: dict, current: dict) -> list[dict]:
+    """New certificates since last run. A certificate covering a host that is not in your
+    inventory is louder, since it can mean shadow IT or a mis-issued certificate."""
+    seen = {c["id"] for c in previous.get("certs", [])}
+    known_hosts = set(current.get("hosts", {}))
+    changes = []
+    for cert in current.get("certs", []):
+        if cert["id"] in seen:
+            continue
+        names = cert["names"]
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        unknown = [n for n in names if n not in known_hosts]
+        text = f"New certificate for {shown}, issued {cert['not_before']} by {cert['issuer']}"
+        if unknown:
+            text += f" (covers {unknown[0]}, not in your inventory)"
+        changes.append(_change("cert-new", names[0] if names else current["domain"], text,
+                               "alert" if unknown else "look"))
+    return changes
+
+
 def compare(previous: dict, current: dict, fixed: list[dict]) -> list[dict]:
     known = {f["fingerprint"] for f in previous["findings"]}
     changes = compare_records(current["domain"], previous["records"], current["records"])
@@ -147,6 +167,7 @@ def compare(previous: dict, current: dict, fixed: list[dict]) -> list[dict]:
                         "alert" if f["severity"] in ("high", "critical") else "look")
                 for f in current["findings"] if f["fingerprint"] not in known]
     changes += compare_hosts(previous["hosts"], current["hosts"])
+    changes += compare_certs(previous, current)
     changes += [_change("finding-fixed", f["url"], f"Fixed: {f['title']} on {_place(f)}", "good") for f in fixed]
     order = {"alert": 0, "look": 1, "good": 2, "note": 3}
     return sorted(changes, key=lambda c: order[c["level"]])

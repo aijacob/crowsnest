@@ -27,6 +27,8 @@ from .exposed_files import ExposedFilesCheck
 from .exposed_secret import ExposedSecretCheck
 from .js_library import JsLibraryCheck
 from .security_txt import SecurityTxtCheck
+from .exposed_panel import ExposedPanelCheck
+from .api_exposure import ApiExposureCheck
 
 ALL_CHECKS: list[type[Check]] = [
     SecurityHeadersCheck,
@@ -47,6 +49,8 @@ ALL_CHECKS: list[type[Check]] = [
     ExposedSecretCheck,
     JsLibraryCheck,
     SecurityTxtCheck,
+    ExposedPanelCheck,
+    ApiExposureCheck,
 ]
 
 REGISTRY: dict[str, type[Check]] = {c.id: c for c in ALL_CHECKS}

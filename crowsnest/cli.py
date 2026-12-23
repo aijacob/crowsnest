@@ -231,15 +231,35 @@ def _send_alerts(doc: dict) -> None:
     from .surface.render import alert_text
     if not doc["changes"]:
         return
+    text = alert_text(doc)
     for env, style in (("CROWSNEST_SLACK_WEBHOOK", "slack"), ("CROWSNEST_DISCORD_WEBHOOK", "discord")):
         url = os.environ.get(env)
         if not url:
             continue
         try:
-            status = send_webhook(url, alert_text(doc)[:1900], style=style)
+            status = send_webhook(url, text[:1900], style=style)
             print(f"{style}: {'sent' if status < 300 else f'refused, HTTP {status}'}", file=sys.stderr)
         except httpx.HTTPError as exc:
             print(f"{style}: not sent ({type(exc).__name__})", file=sys.stderr)
+    _send_email_alert(text)
+
+
+def _send_email_alert(text: str) -> None:
+    """SMTP alert when CROWSNEST_SMTP_HOST and CROWSNEST_EMAIL_TO are set. Credentials come
+    from the environment, so they stay out of config files and shell history."""
+    host = os.environ.get("CROWSNEST_SMTP_HOST")
+    recipients = [r.strip() for r in os.environ.get("CROWSNEST_EMAIL_TO", "").split(",") if r.strip()]
+    if not host or not recipients:
+        return
+    from .notify import send_email
+    try:
+        send_email(text, smtp_host=host, smtp_port=int(os.environ.get("CROWSNEST_SMTP_PORT", "587")),
+                   sender=os.environ.get("CROWSNEST_EMAIL_FROM", recipients[0]), recipients=recipients,
+                   username=os.environ.get("CROWSNEST_SMTP_USER", ""),
+                   password=os.environ.get("CROWSNEST_SMTP_PASSWORD", ""))
+        print("email: sent", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        print(f"email: not sent ({type(exc).__name__})", file=sys.stderr)
 
 
 def _surface(args: argparse.Namespace, contact_sites: bool) -> int:
@@ -255,6 +275,8 @@ def _surface(args: argparse.Namespace, contact_sites: bool) -> int:
     options = Options(
         sources=[s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None,
         max_hosts=args.max_hosts, bbot_files=args.import_bbot or [],
+        nuclei_files=args.import_nuclei or [], lookalikes=args.lookalikes,
+        cert_watch=not args.no_cert_watch,
     )
     audit = AuditLog()
     if contact_sites:
@@ -379,6 +401,12 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("--sources", help="comma list of public sources to use; default all available")
         cmd.add_argument("--import-bbot", action="append", metavar="OUTPUT_JSON",
                          help="add names and findings from a BBOT scan (repeatable)")
+        cmd.add_argument("--import-nuclei", action="append", metavar="JSONL",
+                         help="add findings from a Nuclei -jsonl scan (repeatable)")
+        cmd.add_argument("--lookalikes", action="store_true",
+                         help="look for registered domains that impersonate yours")
+        cmd.add_argument("--no-cert-watch", action="store_true",
+                         help="skip the certificate transparency check")
         cmd.add_argument("--max-hosts", type=int, default=1000)
 
     disc = sub.add_parser("discover", help="find a domain's hosts from public records; contacts nothing")

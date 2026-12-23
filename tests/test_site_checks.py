@@ -13,6 +13,8 @@ import pytest
 from crowsnest.audit import AuditLog
 from crowsnest.checks import tls_config
 from crowsnest.checks.exposed_files import ExposedFilesCheck
+from crowsnest.checks.exposed_panel import ExposedPanelCheck
+from crowsnest.checks.api_exposure import ApiExposureCheck
 from crowsnest.checks.exposed_secret import ExposedSecretCheck, scan_text
 from crowsnest.checks.js_library import JsLibraryCheck, outdated
 from crowsnest.checks.security_txt import SecurityTxtCheck
@@ -287,3 +289,44 @@ def test_csv_cannot_carry_a_formula():
 
 def test_junit_stays_valid_xml():
     ET.fromstring(to_junit(_result('server: "a" <b> & \x07 \x1b[31m')))
+
+
+# ---- exposed panels ----
+
+def test_elasticsearch_open_is_high():
+    found = probe(ExposedPanelCheck(), pages({"/_cluster/health": (b'{"cluster_name":"prod","status":"green"}', "application/json")}))
+    assert [f.severity for f in found] == ["high"]
+
+
+def test_login_page_without_signature_is_not_flagged():
+    page = "<html><body><h1>Admin Login</h1><form><input type=password></form></body></html>"
+    handler = lambda request: httpx.Response(200, text=page, headers={"content-type": "text/html"})
+    assert probe(ExposedPanelCheck(), handler) == []
+
+
+def test_panel_check_never_posts_credentials():
+    methods = []
+    def handler(request):
+        methods.append(request.method)
+        return httpx.Response(404)
+    probe(ExposedPanelCheck(), handler)
+    assert set(methods) == {"GET"}
+
+
+# ---- api exposure ----
+
+def test_graphql_introspection_detected():
+    def handler(request):
+        if request.url.path == "/graphql" and request.method == "POST":
+            body = request.content.decode()
+            assert "__schema" in body and "mutation" not in body  # only the introspection query
+            return httpx.Response(200, json={"data": {"__schema": {"queryType": {"name": "Query"}}}},
+                                  headers={"content-type": "application/json"})
+        return httpx.Response(404)
+    found = probe(ApiExposureCheck(), handler)
+    assert [f.key for f in found] == ["graphql-introspection"]
+
+
+def test_swagger_docs_detected():
+    found = probe(ApiExposureCheck(), pages({"/openapi.json": (b'{"openapi":"3.0.0","paths":{}}', "application/json")}))
+    assert any(f.key == "api-docs" and f.severity == "info" for f in found)

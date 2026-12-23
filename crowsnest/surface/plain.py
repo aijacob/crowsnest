@@ -44,6 +44,21 @@ WHY = {
     "dnssec": "DNSSEC lets others check that DNS answers really come from you. Optional for most sites.",
     "caa": "A CAA record limits which companies may issue certificates for you. Optional, and quick to add.",
     "security-txt": "It gives people who spot a problem a way to tell you before they tell others.",
+    "exposed-panel": "This admin or database tool answers to the whole internet. Attackers find these in "
+                     "minutes and hammer them with password guesses or known exploits.",
+    "api-exposure": "Your API is describing its full shape, or its docs are public. That hands an attacker "
+                    "a map of every endpoint to probe.",
+    "mta-sts": "Without MTA-STS, mail to you can be delivered over an unencrypted or downgraded connection "
+               "that someone on the network path can read.",
+    "tls-rpt": "TLS reporting tells you when other servers fail to deliver mail to you securely. Without it "
+               "you never hear about those failures.",
+    "dkim": "DKIM signs your outgoing mail so receivers can tell it is really from you. Without it, more of "
+            "your mail is treated as suspicious, and spoofing is easier.",
+    "bimi": "BIMI shows your verified logo next to your mail in supporting inboxes. It needs enforced DMARC "
+            "first, and is optional.",
+    "lookalike-domain": "A domain that looks like yours is registered. These are often set up to phish your "
+                        "customers or staff by impersonating you.",
+    "nuclei": "Imported from a Nuclei scan. crowsnest has not confirmed it.",
     "bbot": "Imported from a BBOT scan. crowsnest has not confirmed it.",
 }
 

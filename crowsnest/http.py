@@ -172,3 +172,9 @@ class ScopedClient:
 
     async def get(self, url: str, **kw) -> httpx.Response:
         return await self.request("GET", url, **kw)
+
+    async def post(self, url: str, **kw) -> httpx.Response:
+        """A single POST, never redirect-followed. Used only for read-only probes such as
+        a GraphQL introspection query."""
+        kw.setdefault("follow", False)
+        return await self.request("POST", url, **kw)
