@@ -29,6 +29,16 @@ or passive lookups. No exploitation, brute-forcing or evasion was added, by desi
 
 ### Security
 - The GraphQL and panel probes are read-only by construction (see SECURITY.md).
+- The API-exposure probe no longer posts to a generic `/query` path, only well-known
+  GraphQL mounts, so a request never lands on an unrelated endpoint.
+
+### Fixed
+- Certificate identity is derived from the issuer and serial, never crt.sh's per-log-entry
+  id, so the same certificate no longer looks new on every run.
+- A transient empty response from crt.sh is retried and only then accepted, so a hiccup
+  cannot wipe the certificate baseline and flag every certificate as new next run.
+- An incomplete lookalike scan reports what it found but never declares a previously seen
+  lookalike gone, matching how findings and hosts already handle flaky lookups.
 
 ## [0.5.0]
 

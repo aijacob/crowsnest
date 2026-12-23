@@ -9,8 +9,8 @@ import httpx
 from ..findings import Finding
 from ..http import ScopedClient
 from ..scope import ScopeError
-from .base import Check
 from . import _htmlutil as H
+from .base import Check
 
 # Standard locations. Each is a single GET; the signature is in the body.
 _DOCS = (
@@ -22,7 +22,8 @@ _DOCS = (
     ("/api-docs", r'"swagger"\s*:|"openapi"\s*:'),
     ("/redoc", r"redoc"),
 )
-_GRAPHQL_PATHS = ("/graphql", "/api/graphql", "/v1/graphql", "/query")
+# Only well-known GraphQL mounts, so a POST never lands on some unrelated endpoint.
+_GRAPHQL_PATHS = ("/graphql", "/api/graphql", "/v1/graphql")
 # A minimal, read-only introspection query. Nothing else is ever sent.
 _INTROSPECTION = {"query": "query{__schema{queryType{name}}}"}
 _DOC_RE = [(path, re.compile(sig, re.IGNORECASE)) for path, sig in _DOCS]

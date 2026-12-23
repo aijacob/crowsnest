@@ -12,7 +12,7 @@ import pytest
 from crowsnest import cli
 from crowsnest.audit import AuditLog
 from crowsnest.checks import tls_config
-from crowsnest.surface import bbot, nuclei, ownership, providers, sources
+from crowsnest.surface import bbot, certs as certs_mod, nuclei, ownership, providers, sources
 from crowsnest.surface.dns import TYPES, Resolver, parse
 from crowsnest.surface.names import DomainError, clean, extract, parse_domain
 from crowsnest.surface.render import FORMATS, grade, issues, render, to_html, to_markdown, to_terminal
@@ -633,6 +633,22 @@ def test_certificate_watch_alerts_on_new_certs(tmp_path):
     assert "vpn-new" in cert_changes[0]["text"] and cert_changes[0]["level"] == "alert"
 
 
+def test_empty_crtsh_response_never_wipes_the_cert_baseline(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.issue([D, f"www.{D}"], _today())
+    first = run(w, store)
+    assert len(first["certs"]) == 1
+    # crt.sh now answers 200 with an empty body (its common failure mode).
+    w.ct_rows = []
+    doc = run(w, store)
+    assert doc["certs_ok"] is False                      # paused, not "zero certificates"
+    assert doc["certs"] == first["certs"]                # baseline preserved
+    assert not [c for c in doc["changes"] if c["kind"] == "cert-new"]
+    # When crt.sh recovers with the same cert, it is not re-announced as new.
+    w.issue([D, f"www.{D}"], _today())
+    assert not [c for c in run(w, store)["changes"] if c["kind"] == "cert-new"]
+
+
 def test_certificate_outage_pauses_alerts(tmp_path):
     w, store = World(), Store(tmp_path, D)
     w.issue([D], _today())
@@ -687,6 +703,67 @@ def test_nuclei_import(tmp_path):
     w = World()
     doc = run(w, nuclei_files=[str(path)])
     assert [f for f in doc["findings"] if f["check_id"] == "nuclei"]
+
+
+def test_cert_identity_is_stable_not_the_log_entry_id():
+    from datetime import datetime, timezone
+    cutoff = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    # The same certificate appears under two crt.sh ids; it must count once.
+    rows = [{"serial_number": "AB", "issuer_name": "C=US, O=Let's Encrypt", "name_value": f"a.{D}",
+             "not_before": "2026-12-01T00:00:00", "id": 1},
+            {"serial_number": "AB", "issuer_name": "C=US, O=Let's Encrypt", "name_value": f"a.{D}",
+             "not_before": "2026-12-01T00:00:00", "id": 2}]
+    parsed = certs_mod._parse(rows, D, cutoff)
+    assert len(parsed) == 1 and "AB" in parsed[0].ident
+    # A certificate with no serial still gets an id that is stable across runs.
+    noserial = [{"issuer_name": "O=X", "name_value": f"a.{D}", "not_before": "2026-12-01T00:00:00", "id": 9}]
+    a = certs_mod._parse(noserial, D, cutoff)[0].ident
+    b = certs_mod._parse([dict(noserial[0], id=99)], D, cutoff)[0].ident
+    assert a == b and a.startswith("h:")
+
+
+@pytest.mark.asyncio
+async def test_cert_recent_retries_a_transient_empty_response(monkeypatch):
+    from datetime import datetime, timezone
+    monkeypatch.setattr("crowsnest.surface.certs.asyncio.sleep", _instant)
+    today = datetime.now(timezone.utc).date().isoformat()
+    cert = [{"serial_number": "S1", "issuer_name": "O=LE", "name_value": D, "not_before": today + "T00:00:00"}]
+
+    def make(responses):
+        seq = iter(responses)
+        calls = []
+        def handler(request):
+            calls.append(1)
+            return next(seq)
+        return handler, calls
+
+    # empty once, then the real list -> retried, and the certificate is found
+    handler, calls = make([httpx.Response(200, text=""), httpx.Response(200, json=cert)])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        found, ok = await certs_mod.recent(c, D)
+    assert ok and len(found) == 1 and len(calls) == 2
+    # empty twice -> accepted as genuinely empty
+    handler, _ = make([httpx.Response(200, text=""), httpx.Response(200, text="")])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        assert await certs_mod.recent(c, D) == ([], True)
+    # errors -> not ok, so alerts pause instead of resetting the baseline
+    handler, _ = make([httpx.Response(502), httpx.Response(502)])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        assert await certs_mod.recent(c, D) == ([], False)
+
+
+def test_flaky_lookalike_scan_never_declares_one_fixed(tmp_path):
+    from crowsnest.surface import typosquat
+    variant = next(v for v in typosquat.variants(D) if v.endswith(".com"))
+    w, store = World(), Store(tmp_path, D)
+    w.dns[(variant, "A")] = [OTHER]
+    assert [f for f in run(w, store, lookalikes=True)["findings"] if f["check_id"] == "lookalike-domain"]
+    w.broken = {variant}  # the scan is now incomplete
+    doc = run(w, store, lookalikes=True)
+    assert doc["lookalikes_checked"] is False
+    look = [f for f in doc["findings"] if f["check_id"] == "lookalike-domain"]
+    assert look and look[0]["rechecked"] is False
+    assert "Fixed: Lookalike" not in texts(doc)
 
 
 def test_issues_group_places():
