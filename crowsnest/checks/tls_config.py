@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from ..findings import Finding
 from ..http import ScopedClient
+from ..scope import ScopeError
 from .base import Check
 
 _WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.1"}
@@ -93,20 +94,23 @@ def _decode_cert_der(der: bytes) -> dict:
             pass
 
 
-def _inspect(host: str, port: int) -> tuple[str | None, dict | None, str | None]:
+def _inspect(host: str, port: int, address: str | None = None
+             ) -> tuple[str | None, dict | None, str | None]:
+    """`address` is the vetted IP to connect to; the certificate is checked against `host`."""
+    address = address or host
     ctx = ssl.create_default_context()
     try:
-        with socket.create_connection((host, port), timeout=10) as sock:
+        with socket.create_connection((address, port), timeout=10) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as ss:
                 return ss.version(), ss.getpeercert(), None
     except ssl.SSLCertVerificationError as exc:
         cert_error = getattr(exc, "verify_message", None) or str(exc)
-    except (ssl.SSLError, OSError) as exc:
-        return None, None, str(exc)
+    except (ssl.SSLError, OSError):
+        return None, None, None  # could not connect: that says nothing about the certificate
     # Verification failed: reconnect unverified ONLY to read cert details for the report.
     unverified = ssl._create_unverified_context()
     try:
-        with socket.create_connection((host, port), timeout=10) as sock:
+        with socket.create_connection((address, port), timeout=10) as sock:
             with unverified.wrap_socket(sock, server_hostname=host) as ss:
                 der = ss.getpeercert(True)
                 cert = _decode_cert_der(der) if der else None
@@ -123,13 +127,23 @@ class TlsConfigCheck(Check):
     title = "TLS configuration"
     mode = "active"
 
+    def __init__(self) -> None:
+        self.certificate_names: dict[str, list[str]] = {}
+
     async def probe(self, client: ScopedClient, url: str) -> list[Finding]:
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname:
             return []
         host, port = parts.hostname, parts.port or 443
         try:
-            version, cert, cert_error = await asyncio.to_thread(_inspect, host, port)
+            ips = await asyncio.to_thread(client.scope.safe_ips, host)
+            # IPv4 first: a machine without IPv6 would otherwise report a failure.
+            address = sorted(ips, key=lambda ip: ":" in ip)[0]
+            version, cert, cert_error = await asyncio.to_thread(_inspect, host, port, address)
+        except ScopeError:
+            raise
         except Exception:  # pragma: no cover - network edge cases
             return []
+        self.certificate_names[host] = [
+            value for kind, value in (cert or {}).get("subjectAltName", ()) if kind == "DNS"]
         return evaluate(url, version, cert, cert_error, datetime.now(timezone.utc))

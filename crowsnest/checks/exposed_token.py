@@ -29,6 +29,7 @@ class ExposedTokenCheck(Check):
     id = "exposed-token"
     title = "Telegram bot token exposed in a response"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         ctype = response.headers.get("content-type", "").lower()

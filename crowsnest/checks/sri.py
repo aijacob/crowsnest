@@ -14,6 +14,7 @@ class SubresourceIntegrityCheck(Check):
     id = "subresource-integrity"
     title = "Cross-origin resource without SRI"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         if not H.is_html(response):

@@ -26,11 +26,39 @@ These are excluded on purpose. A scanner that confirms a misconfiguration with
 one honest request is useful to defenders; a framework that weaponizes the
 finding is a different, and riskier, kind of tool.
 
+## Attack surface monitoring
+
+- `discover` contacts public record services and DNS resolvers, never the domain's
+  own sites.
+- `watch` contacts sites only after a TXT record proves control of the domain. The
+  expected value is an HMAC under a key kept on your machine (`verify.key`, readable
+  only by you), so another person's record is not accepted.
+- Hosts on third-party platforms are looked at once and never probed. Hosts with
+  internal addresses are never contacted.
+- `--common-names` asks public DNS about a fixed list of everyday names, for verified
+  domains only. It guesses names, never passwords or paths.
+- Exposed files are confirmed from their first 64 KB and not kept. Reports name the
+  variables in an exposed `.env`, never their values. Leaked keys are masked and are
+  never tried against the service they belong to.
+- `exposed-panel` only ever sends GET requests and never submits a login or credential;
+  it confirms each interface from a signature in the page body.
+- `api-exposure` sends exactly one GraphQL request, a standard read-only introspection
+  query. No query, mutation or payload is ever run against your data.
+- Lookalike-domain discovery and the certificate transparency watch read public DNS and
+  logs only. They never contact the lookalike's or certificate's hosts.
+- Imported BBOT and Nuclei findings are kept as unconfirmed and clearly labelled;
+  crowsnest runs none of those tools and ships no exploit engine.
+- Saved runs list your open problems. They are written readable only by you.
+
 ## Operator-safety features
 
 - **SSRF guard:** hosts resolving to private, loopback, link-local (incl. the
   `169.254.169.254` cloud-metadata address), reserved, or multicast ranges are
   refused unless `allow_private` is explicitly set.
+- **No second lookup:** connections go to the addresses that passed the check, so a
+  name that changes its answer in between (DNS rebinding) gets nowhere. When an HTTP
+  proxy is configured, the proxy resolves names and this does not apply.
+- **Bounded reads:** a response is cut off at a size cap, decompressed size included.
 - **Redirect re-authorization:** every hop of a redirect chain is re-checked
   against scope, so a target cannot bounce the scanner off-scope.
 - **No secrets in output:** the audit log records method, URL, and status only —

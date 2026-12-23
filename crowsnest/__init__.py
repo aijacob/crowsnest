@@ -7,5 +7,5 @@ obfuscation, no WAF/anti-bot evasion, no exploit generation, and no webshell log
 See SECURITY.md for the full list of non-goals.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.6.0"
 __all__ = ["__version__"]

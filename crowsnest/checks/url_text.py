@@ -28,6 +28,7 @@ class UrlTextReflectionCheck(Check):
     id = "url-text-reflection"
     title = "Page displays text taken from its URL"
     mode = "active"
+    per_page = True
 
     async def probe(self, client: ScopedClient, url: str) -> list[Finding]:
         parts = urlsplit(url)

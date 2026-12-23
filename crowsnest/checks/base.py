@@ -7,6 +7,8 @@ checks only ever send benign, read-only probes.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import httpx
 
 from ..findings import Finding
@@ -17,6 +19,12 @@ class Check:
     id: str = ""
     title: str = ""
     mode: str = "passive"  # "passive" | "active"
+    # True when the answer depends on the page rather than the whole site. Site-wide
+    # checks run once per host, so a missing header is one finding, not one per page.
+    per_page: bool = False
+    # Set by the engine. A check that downloads something besides the page can pass it
+    # on, called as observe(page_url, response), so hostnames inside it are noticed.
+    observe: Callable[[str, httpx.Response], None] | None = None
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         """Passive checks override this."""

@@ -16,6 +16,7 @@ class DirectoryListingCheck(Check):
     id = "directory-listing"
     title = "Directory listing exposed"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         if not H.is_html(response):

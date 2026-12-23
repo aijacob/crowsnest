@@ -15,6 +15,7 @@ class MixedContentCheck(Check):
     id = "mixed-content"
     title = "Mixed content on HTTPS page"
     mode = "passive"
+    per_page = True
 
     def analyze(self, url: str, response: httpx.Response) -> list[Finding]:
         if urlsplit(url).scheme != "https" or not H.is_html(response):
