@@ -11,10 +11,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .. import __version__, kev
+from .. import __version__, accepted, kev
 from ..audit import AuditLog
 from ..checks import REGISTRY, select
 from ..checks import _htmlutil as H
+from ..checks.third_party import outside_hosts
 from ..engine import Engine
 from ..findings import SEVERITIES, Finding, dedupe, normalize_url
 from ..http import USER_AGENT
@@ -26,7 +27,7 @@ from .names import extract
 
 _TEST_NAME = re.compile(r"(?:^|[.-])(?:dev|develop|development|staging|stage|stg|test|testing|uat|qa|"
                         r"preprod|sandbox|old|backup)\d*(?=[.-])")
-_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_TITLE = re.compile(r"<title[^<>]*>([^<]{0,500})", re.IGNORECASE)
 WEB_ROUNDS = 3
 
 
@@ -45,6 +46,7 @@ class Options:
     cert_watch: bool = True
     lookalikes: bool = False
     allow_private: bool = False
+    accepted: list[accepted.Entry] = field(default_factory=list)
 
 
 @dataclass
@@ -201,6 +203,10 @@ class Watcher:
                 proof = next((g for g in provider.gone if g in body), None) if provider else None
                 if proof:
                     host.web["unclaimed"] = proof
+            landed = str(resp.request.url)
+            if H.is_html(resp) and urlsplit(landed).hostname == host.name:
+                seen = {h for h in outside_hosts(landed, H.body_text(resp)) if not f".{h}".endswith(f".{self.domain}")}
+                host.web["scripts"] = sorted(seen | set(host.web.get("scripts", [])))
             headers = " ".join(v for _, v in resp.headers.multi_items())
             names.update(extract(headers + " " + H.body_text(resp), self.domain))
 
@@ -291,9 +297,10 @@ class Watcher:
                 host = found.hosts[urlsplit(f["url"]).hostname]
                 f["seen_on"] = {"ips": host.ips, "networks": host.networks}
         merged, fixed = snapshot.merge_findings(
-            (previous or {}).get("findings", []), current,
+            (previous or {}).get("findings", []) + (previous or {}).get("accepted", []), current,
             self._rechecked(found, verdict.ran), now)
         rank = {s: i for i, s in enumerate(SEVERITIES)}
+        merged, lived_with = accepted.split(merged, self.opt.accepted)
         merged.sort(key=lambda f: (-rank[f["severity"]], f["confidence"] != "firm", f["title"], f["url"]))
 
         def listed(answer, pick=lambda r: True):
@@ -310,6 +317,8 @@ class Watcher:
                 "dmarc": listed(facts.dmarc),
             },
             "findings": merged,
+            "accepted": lived_with,
+            "script_hosts": snapshot.remember_scripts(previous, found.hosts),
             "sources": [{"name": r.name, "ok": r.ok, "count": len(r.names), "error": r.error}
                         for r in found.source_results],
             "unreachable": dict(sorted(self.sites.unreachable.items())),

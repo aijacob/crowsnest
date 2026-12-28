@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
+
 import httpx
 
 from ..findings import Finding
 from . import _htmlutil as H
 from .base import Check
 
-_SIGNATURES = ("<title>Index of /", "Index of /", "Directory listing for")
+# In the page title or its main heading, where a server puts it. The same words in the text of an
+# article about web servers are not a listing.
+_LISTING = re.compile(r"<(title|h1)[^<>]*>\s*(Index of /|Directory listing for)", re.IGNORECASE)
 
 
 class DirectoryListingCheck(Check):
@@ -22,9 +26,10 @@ class DirectoryListingCheck(Check):
         if not H.is_html(response):
             return []
         body = H.body_text(response, limit=20000)
-        hit = next((s for s in _SIGNATURES if s in body), None)
-        if not hit:
+        match = _LISTING.search(body)
+        if not match:
             return []
+        hit = match.group(2)
         return [
             Finding(
                 check_id=self.id,

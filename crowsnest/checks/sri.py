@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from ..findings import Finding
 from . import _htmlutil as H
 from .base import Check
+
+
+# These answer differently for each browser, so a fixed hash would break the page.
+_CHANGES_PER_VISITOR = {"fonts.googleapis.com", "use.typekit.net", "www.googletagmanager.com"}
 
 
 class SubresourceIntegrityCheck(Check):
@@ -21,8 +27,12 @@ class SubresourceIntegrityCheck(Check):
             return []
         html = H.body_text(response)
         offenders = []
-        for _tag, res_url, has_integrity in H.iter_tags_with_src_or_href(html):
+        for tag, res_url, has_integrity in H.iter_tags_with_src_or_href(html):
             if has_integrity:
+                continue
+            if tag[:5].lower() == "<link" and not H.rel(tag) & {"stylesheet", "modulepreload"}:
+                continue  # preconnect, canonical and icons run nothing
+            if urlsplit(res_url).hostname in _CHANGES_PER_VISITOR:
                 continue
             # only absolute, cross-origin, http(s) resources matter for SRI
             if res_url.startswith(("http://", "https://", "//")) and not H.same_host(url, res_url):

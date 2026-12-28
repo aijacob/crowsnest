@@ -32,11 +32,36 @@ _PATTERNS: tuple[tuple[str, re.Pattern, str], ...] = (
      "medium"),
     ("Discord webhook", re.compile(r"(discord(?:app)?\.com/api/webhooks/\d{16,20}/[0-9A-Za-z_-]{60,})"), "medium"),
     ("npm token", re.compile(r"\b(npm_[0-9A-Za-z]{36})\b"), "critical"),
+    ("PyPI token", re.compile(r"\b(pypi-AgEIcHlwaS5vcmc[0-9A-Za-z_-]{50,})"), "critical"),
+    ("Supabase secret key", re.compile(r"\b(sb_secret_[0-9A-Za-z_-]{20,})"), "critical"),
+    ("Google OAuth client secret", re.compile(r"\b(GOCSPX-[0-9A-Za-z_-]{28})"), "high"),
+    ("Hugging Face token", re.compile(r"\b(hf_[A-Za-z]{34})\b"), "critical"),
+    ("Groq key", re.compile(r"\b(gsk_[0-9A-Za-z]{52})\b"), "critical"),
+    ("OpenRouter key", re.compile(r"\b(sk-or-v1-[0-9a-f]{64})\b"), "critical"),
+    ("xAI key", re.compile(r"\b(xai-[0-9A-Za-z]{80})\b"), "critical"),
+    ("Perplexity key", re.compile(r"\b(pplx-[0-9A-Za-z]{48})\b"), "critical"),
+    ("Replicate token", re.compile(r"\b(r8_[0-9A-Za-z]{37})\b"), "critical"),
+    ("DigitalOcean token", re.compile(r"\b(do[opr]_v1_[0-9a-f]{64})\b"), "critical"),
+    ("Shopify access token", re.compile(r"\b(shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32})\b"), "critical"),
+    ("Square access token", re.compile(r"\b(sq0csp-[0-9A-Za-z_-]{43}|EAAA[0-9A-Za-z_-]{60})\b"), "critical"),
+    ("Mailchimp key", re.compile(r"\b([0-9a-f]{32}-us\d{1,2})\b"), "high"),
+    ("Atlassian token", re.compile(r"\b(ATATT3[0-9A-Za-z_=-]{100,})"), "critical"),
+    ("Airtable token", re.compile(r"\b(pat[0-9A-Za-z]{14}\.[0-9a-f]{64})\b"), "critical"),
+    ("Notion token", re.compile(r"\b(ntn_[0-9A-Za-z]{40,})\b"), "critical"),
+    ("Linear key", re.compile(r"\b(lin_api_[0-9A-Za-z]{40})\b"), "critical"),
+    ("Postman key", re.compile(r"\b(PMAK-[0-9a-f]{24}-[0-9a-f]{34})\b"), "high"),
+    ("Databricks token", re.compile(r"\b(dapi[0-9a-f]{32}(?:-\d)?)\b"), "critical"),
+    ("Grafana token", re.compile(r"\b(glsa_[0-9A-Za-z]{32}_[0-9a-f]{8})\b"), "high"),
+    ("Vault token", re.compile(r"\b(hvs\.[0-9A-Za-z_-]{90,})"), "critical"),
+    ("Doppler token", re.compile(r"\b(dp\.(?:pt|st|sa|ct)\.[0-9A-Za-z._-]{40,})"), "critical"),
+    ("Database address with its password", re.compile(
+        r"\b((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?)://[^\s:@/\"'`<>$\{]{1,64}:[^\s:@/\"'`<>$\{]{8,128}"
+        r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,})"), "critical"),
 )
 _JWT = re.compile(r"\beyJ[0-9A-Za-z_-]{10,}\.(eyJ[0-9A-Za-z_-]{10,})\.[0-9A-Za-z_-]{20,}")
-_SCRIPT = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?([^"'>\s]+)""", re.IGNORECASE)
+_SCRIPT = re.compile(r"""<script\b[^<>]*\bsrc\s*=\s*["']?([^"'>\s]+)""", re.IGNORECASE)
 _SOURCE_MAP = re.compile(r"[#@]\s*sourceMappingURL=([^\s'\"*]+)")
-_PLACEHOLDER = re.compile(r"example|x{6,}|0{8,}|1234567|your[_-]?", re.IGNORECASE)
+_PLACEHOLDER = re.compile(r"example|x{6,}|0{8,}|1234567|your[_-]?|:(?:password|passw0rd|changeme|secret|user_?pass)@", re.IGNORECASE)
 MAX_SCRIPTS = 15
 
 

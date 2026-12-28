@@ -1,0 +1,14 @@
+# Risks you have looked at and decided to live with, for now.
+#   crowsnest scan ... --accept accepted.yaml
+# A reason and an end date (within a year) are required. When the date passes, the finding comes back.
+accepted:
+  # One finding, by the fingerprint in the JSON report
+  - fingerprint: 0123456789abcdef
+    reason: Marketing needs this tag until the relaunch
+    until: 2027-03-31
+
+  # Every finding of one check, here only for one address
+  - check: subresource-integrity
+    url: https://www.example.com/
+    reason: The vendor changes this file every week
+    until: 2027-06-30

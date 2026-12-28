@@ -48,6 +48,9 @@ WHY = {
                      "minutes and hammer them with password guesses or known exploits.",
     "api-exposure": "Your API is describing its full shape, or its docs are public. That hands an attacker "
                     "a map of every endpoint to probe.",
+    "third-party-script": "A script from another company runs with the full rights of your page. It can read what "
+                          "visitors type, including passwords and card numbers.",
+    "end-of-support": "New holes in this version stay open, because nobody releases fixes for it any more.",
     "exposed-mcp": "This is a door built for AI agents. Whoever finds it can ask your server to run its tools, "
                    "and most such servers have no login.",
     "mta-sts": "Without MTA-STS, mail to you can be delivered over an unencrypted or downgraded connection "

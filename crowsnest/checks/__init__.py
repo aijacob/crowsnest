@@ -30,6 +30,8 @@ from .security_txt import SecurityTxtCheck
 from .exposed_panel import ExposedPanelCheck
 from .api_exposure import ApiExposureCheck
 from .exposed_mcp import ExposedMcpCheck
+from .third_party import ThirdPartyScriptCheck
+from .end_of_support import EndOfSupportCheck
 
 ALL_CHECKS: list[type[Check]] = [
     SecurityHeadersCheck,
@@ -53,6 +55,8 @@ ALL_CHECKS: list[type[Check]] = [
     ExposedPanelCheck,
     ApiExposureCheck,
     ExposedMcpCheck,
+    ThirdPartyScriptCheck,
+    EndOfSupportCheck,
 ]
 
 REGISTRY: dict[str, type[Check]] = {c.id: c for c in ALL_CHECKS}

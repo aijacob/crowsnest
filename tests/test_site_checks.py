@@ -176,6 +176,7 @@ def test_closed_port_is_not_an_invalid_certificate(monkeypatch):
 
 def test_certificate_problem_is_reported_even_when_the_page_cannot_load(monkeypatch):
     monkeypatch.setattr(tls_config, "_inspect", lambda *a: ("TLSv1.3", None, "certificate has expired"))
+    monkeypatch.setattr(tls_config, "_old_versions", lambda *a: [])
     def handler(request):
         raise httpx.ConnectError("certificate verify failed")
     result = asyncio.run(Engine(scope("example.com"), AuditLog(), rate_per_sec=0,
@@ -256,6 +257,7 @@ def test_dns_rebinding_gets_nowhere(no_proxy, local_site):
 
 def test_crawl_is_bounded_polite_and_per_page(monkeypatch):
     monkeypatch.setattr(tls_config, "_inspect", lambda *a: ("TLSv1.3", None, None))
+    monkeypatch.setattr(tls_config, "_old_versions", lambda *a: [])
     asked = []
 
     def handler(request):

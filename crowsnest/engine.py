@@ -43,6 +43,8 @@ class ScanResult:
     errors: list[dict] = field(default_factory=list)
     # What finished: (host, check_id) for site-wide checks, (url, check_id) for pages.
     completed: set[tuple[str, str]] = field(default_factory=set)
+    # What a reader has to know before trusting a clean result.
+    notes: list[str] = field(default_factory=list)
 
 
 class Engine:
@@ -77,6 +79,7 @@ class Engine:
         self.auth_headers = auth_headers
         self.auth_cookies = auth_cookies
         self.cve_enabled = cve_enabled
+        self._libraries: dict[tuple[str, str], tuple[str, str]] = {}  # (npm name, version) -> (page, script)
         self.pages = pages
         self.look_only = look_only or set()
         self.revisit = revisit or {}
@@ -88,6 +91,10 @@ class Engine:
         self.transport = transport
 
     def _observe(self, url: str, response: httpx.Response) -> None:
+        if self.cve_enabled and H.is_html(response):
+            from .advisories import cdn_packages
+            for name, version, src in cdn_packages(H.script_sources(H.body_text(response))):
+                self._libraries.setdefault((name, version), (url, src))
         if self.observer:
             self.observer(url, response)
 
@@ -103,6 +110,9 @@ class Engine:
             return
         except httpx.HTTPError as exc:
             result.errors.append({"url": url, "check": check.id, "error": type(exc).__name__})
+            return
+        except Exception as exc:  # noqa: BLE001 - one odd page must not end the scan for every other site
+            result.errors.append({"url": url, "check": check.id, "error": f"check_failed: {type(exc).__name__}"})
             return
         result.findings.extend(found)
         where = normalize_url(url) if check.per_page else (urlsplit(url).hostname or "")
@@ -134,6 +144,9 @@ class Engine:
                     await self._run_check(client, check, url, None, result)
             return
         self._observe(url, base)
+        if base.status_code >= 400:
+            result.notes.append(f"{url} answered HTTP {base.status_code}, so only that error page was checked. A "
+                                "firewall may be refusing the scanner.")
         landed = base.request.url.host
         moved = landed != host and landed in self.siblings
         for check in self.checks:
@@ -225,8 +238,11 @@ class Engine:
             await asyncio.gather(*(worker(u) for u in targets))
 
         if self.cve_enabled:
-            from .cve import enrich
-            result.findings.extend(enrich(result.findings))
+            from .advisories import enrich_live
+            async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, transport=self.transport) as public:
+                extra, failed = await enrich_live(public, result.findings, self._libraries)
+            result.findings.extend(extra)
+            result.errors.extend({"url": source, "error": f"lookup_failed: {why}"} for source, why in failed)
 
         result.findings = dedupe(result.findings)
         self.audit.scan_finished(len(result.findings))

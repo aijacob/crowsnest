@@ -160,6 +160,38 @@ def compare_certs(previous: dict, current: dict) -> list[dict]:
     return changes
 
 
+MAX_SCRIPT_HOSTS = 300
+
+
+def remember_scripts(previous: dict | None, hosts: dict) -> dict[str, list[str]]:
+    """Every outside host each site has ever loaded a script from. Kept between runs, so a tag that comes
+    and goes (an A/B test, a page not read this time) is news once and not every other day."""
+    out = {k: list(v) for k, v in ((previous or {}).get("script_hosts") or {}).items()}
+    for name, host in hosts.items():
+        if "scripts" in host.web:
+            out[name] = sorted(set(out.get(name, [])) | set(host.web["scripts"]))[:MAX_SCRIPT_HOSTS]
+    return out
+
+
+def compare_scripts(previous: dict, current: dict) -> list[dict]:
+    """Outside hosts that started to run scripts on a site. Card skimmers arrive exactly like this, and
+    PCI DSS 11.6.1 asks for the alarm."""
+    before = previous.get("script_hosts")
+    if before is None:  # saved by a version that did not look
+        return []
+    changes = []
+    for name, host in sorted(current["hosts"].items()):
+        web = host["web"]
+        if name not in before or "scripts" not in web:
+            continue
+        for source in sorted(set(web["scripts"]) - set(before[name])):
+            sensitive = web.get("login")
+            changes.append(_change(
+                "script-new", name, f"{name} now runs a script from {source}"
+                + (", on a site where people type a password" if sensitive else ""), "alert" if sensitive else "look"))
+    return changes
+
+
 def compare(previous: dict, current: dict, fixed: list[dict]) -> list[dict]:
     known = {f["fingerprint"] for f in previous["findings"]}
     changes = compare_records(current["domain"], previous["records"], current["records"])
@@ -167,6 +199,7 @@ def compare(previous: dict, current: dict, fixed: list[dict]) -> list[dict]:
                         "alert" if f["severity"] in ("high", "critical") else "look")
                 for f in current["findings"] if f["fingerprint"] not in known]
     changes += compare_hosts(previous["hosts"], current["hosts"])
+    changes += compare_scripts(previous, current)
     changes += compare_certs(previous, current)
     changes += [_change("finding-fixed", f["url"], f"Fixed: {f['title']} on {_place(f)}", "good") for f in fixed]
     order = {"alert": 0, "look": 1, "good": 2, "note": 3}

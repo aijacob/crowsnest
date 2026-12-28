@@ -21,6 +21,12 @@ inputs:
   pages:
     description: Pages to read per site
     default: "10"
+  cve:
+    description: true to look up the versions your sites show at OSV and NVD
+    default: "false"
+  accept:
+    description: File in your repository listing risks you accept for now
+    default: ""
   fail-on:
     description: new, any, or never
     default: new
@@ -51,6 +57,8 @@ runs:
         DOMAIN: ${{ inputs.domain }}
         PAGES: ${{ inputs.pages }}
         FAIL_ON: ${{ inputs.fail-on }}
+        CVE: ${{ inputs.cve }}
+        ACCEPT: ${{ inputs.accept }}
         VERIFY_KEY: ${{ inputs.verify-key }}
         CROWSNEST_SLACK_WEBHOOK: ${{ inputs.slack-webhook }}
         CROWSNEST_DISCORD_WEBHOOK: ${{ inputs.discord-webhook }}
@@ -61,9 +69,12 @@ runs:
         out="$RUNNER_TEMP/crowsnest-report"
         mkdir -p "$out"
         echo "report-dir=$out" >> "$GITHUB_OUTPUT"
+        extra=()
+        if [ "$CVE" = "true" ]; then extra+=(--cve); fi
+        if [ -n "$ACCEPT" ]; then extra+=(--accept "$ACCEPT"); fi
         status=0
         "$RUNNER_TEMP/crowsnest-venv/bin/crowsnest" watch "$DOMAIN" \
           --state "$RUNNER_TEMP/crowsnest-state" --pages "$PAGES" --fail-on "$FAIL_ON" \
-          --formats html,md,json,sarif --out "$out/report" || status=$?
+          --formats html,md,json,sarif --out "$out/report" "${extra[@]}" || status=$?
         if [ -f "$out/report.md" ]; then cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
         exit "$status"

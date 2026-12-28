@@ -9,7 +9,7 @@ from . import _htmlutil as H
 from .base import Check
 
 _V = r"(\d+\.\d+(?:\.\d+)?)"
-_SRC = re.compile(r"""<script\b[^>]*\bsrc\s*=\s*["']?([^"'>\s]+)""", re.IGNORECASE)
+_SRC = re.compile(r"""<script\b[^<>]*\bsrc\s*=\s*["']?([^"'>\s]+)""", re.IGNORECASE)
 
 
 def _forms(name: str) -> re.Pattern:
