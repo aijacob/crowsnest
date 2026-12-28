@@ -44,6 +44,8 @@ finding is a different, and riskier, kind of tool.
   it confirms each interface from a signature in the page body.
 - `api-exposure` sends exactly one GraphQL request, a standard read-only introspection
   query. No query, mutation or payload is ever run against your data.
+- `exposed-mcp` sends one standard MCP `initialize` greeting per path, without a login. It never lists or
+  calls a tool.
 - Lookalike-domain discovery and the certificate transparency watch read public DNS and
   logs only. They never contact the lookalike's or certificate's hosts.
 - Imported BBOT and Nuclei findings are kept as unconfirmed and clearly labelled;
