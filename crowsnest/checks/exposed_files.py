@@ -31,6 +31,10 @@ _ENV = _rx(r"^(?:export\s+)?([A-Z][A-Z0-9_]{2,})=")
 _DUMP = _rx(r"^-- (?:MySQL dump|MariaDB dump|PostgreSQL database dump)")
 _WP = _rx(r"define\(\s*['\"]DB_PASSWORD['\"]")
 
+_AGENT_RX = _rx(r'\A\s*\{[\s\S]*"(?:permissions|hooks|env|enabledMcpjsonServers|enableAllProjectMcpServers)"\s*:')
+_AGENT = ("Block dotfiles on the web server and deploy only the built site. These files often hold tokens for "
+          "other services: change any that are in it.")
+
 FILES: tuple[_File, ...] = (
     _File("/.env", _ENV, "Environment file is public", "critical", _ROTATE, True),
     _File("/.env.local", _ENV, "Environment file is public", "critical", _ROTATE, True),
@@ -76,6 +80,16 @@ FILES: tuple[_File, ...] = (
           "Remove it from the web root and rotate the key pair on every host that trusted it."),
     _File("/.vscode/sftp.json", _rx(r'"(?:password|privateKeyPath)"\s*:'), "Deploy credentials are public",
           "critical", _ROTATE),
+    _File("/.git-credentials", _rx(r"^https?://[^\s:@/]+:[^\s@/]+@"), "Git login is public", "critical", _ROTATE),
+    _File("/.docker/config.json", _rx(r'"auths"\s*:\s*\{'), "Docker registry login is public", "critical", _ROTATE),
+    _File("/terraform.tfstate", _rx(r'"terraform_version"\s*:'), "Terraform state is public", "critical",
+          "Remove it from the web root, keep state in a private backend, and change every secret it holds. "
+          "State files store passwords and keys as plain text."),
+    # What coding agents and editors keep in a project folder. Uploading the whole folder publishes it.
+    _File("/.mcp.json", _rx(r'"mcpServers"\s*:'), "AI tool settings are public", "medium", _AGENT),
+    _File("/.cursor/mcp.json", _rx(r'"mcpServers"\s*:'), "AI tool settings are public", "medium", _AGENT),
+    _File("/.claude/settings.json", _AGENT_RX, "AI agent settings are public", "low", _AGENT),
+    _File("/.claude/settings.local.json", _AGENT_RX, "AI agent settings are public", "medium", _AGENT),
 )
 
 

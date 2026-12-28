@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .. import __version__
+from .. import __version__, kev
 from ..audit import AuditLog
 from ..checks import REGISTRY, select
 from ..checks import _htmlutil as H
@@ -82,6 +82,7 @@ class Watcher:
         self._certs: list[dict] = []
         self._certs_ok = False
         self._lookalikes_run = False
+        self._exploited: frozenset[str] = frozenset()
         self.scope = Scope(hosts={domain, f"*.{domain}"}, allow_private=self.opt.allow_private)
         if scope_resolver:
             self.scope.resolver = scope_resolver
@@ -121,6 +122,14 @@ class Watcher:
                 await self._check_sites(found, previous)
                 await found.exposure()
 
+            seen = {c for h in found.hosts.values() for c in h.cves}
+            if seen:
+                self.say("Reading CISA's list of exploited flaws")
+                listed = await kev.load(client)
+                # When the list can't be read, what the last run knew still holds.
+                self._exploited = frozenset(seen & (listed if listed is not None
+                                                    else set((previous or {}).get("known_exploited", []))))
+
             if self.opt.cert_watch:
                 self.say("Reading certificate transparency logs")
                 found_certs, ok = await certs.recent(client, self.domain)
@@ -143,7 +152,7 @@ class Watcher:
                 self._lookalikes_run = complete
                 extra = [self._lookalike_finding(l) for l in looks]
 
-        verdict = posture.judge(facts, list(found.hosts.values()))
+        verdict = posture.judge(facts, list(found.hosts.values()), exploited=self._exploited)
         self._judge_sites(found, verdict)
         findings = dedupe(verdict.findings + self.sites.findings + imported + extra)
         return self._assemble(started, previous, proven, found, facts, verdict, findings)
@@ -305,6 +314,7 @@ class Watcher:
                         for r in found.source_results],
             "unreachable": dict(sorted(self.sites.unreachable.items())),
             "truncated": found.truncated,
+            "known_exploited": sorted(self._exploited),
             "certs": self._certs,
             "cert_watch": self.opt.cert_watch,
             "certs_ok": self._certs_ok,

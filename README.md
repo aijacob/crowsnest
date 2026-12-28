@@ -111,7 +111,7 @@ Beyond the site checks below, it reports:
 | `subdomain-takeover` | A platform saying the site behind your subdomain is unclaimed |
 | `spf`, `dmarc`, `mta-sts`, `tls-rpt`, `dkim` | Missing, broken or unenforced email protection |
 | `domain-expiry`, `transfer-lock` | Registration ending soon, or not locked against transfer |
-| `exposed-service`, `host-cve` | Databases, remote desktop and similar on record at Shodan InternetDB |
+| `exposed-service`, `host-cve` | Databases, remote desktop and similar on record at Shodan InternetDB. Flaws on CISA's list of the ones attackers use come first |
 | `private-address`, `test-site` | Internal addresses in public DNS, open staging sites |
 | `dnssec`, `caa` | Optional DNS protections that are off |
 | `lookalike-domain` | Registered domains that impersonate yours (with `--lookalikes`) |
@@ -186,12 +186,13 @@ with `--import-bbot` or `--import-nuclei`.
 | `inline-active-content` | Uploaded SVG, HTML or XML served inline without a sandbox or attachment disposition | passive |
 | `url-text-reflection` | Message parameters (`?error=`, `?message=`) shown back on the page, using a harmless marker | active |
 | `exposed-token` | Telegram bot tokens in pages, scripts or error output (shown masked) | passive |
-| `exposed-files` | `.env`, `.git`, backups, logs and similar, confirmed by their contents | active |
+| `exposed-files` | `.env`, `.git`, backups, logs, Terraform state, AI agent and MCP settings and similar, confirmed by their contents | active |
 | `exposed-secret` | Live keys (Stripe, GitHub, AWS, OpenAI, Supabase and more) in pages, scripts and source maps (shown masked, never tested) | active |
 | `js-library` | jQuery, Bootstrap, Lodash and others older than a published security fix | passive |
 | `security-txt` | Missing or expired security contact file | active |
-| `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list) | active |
+| `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list), and self-hosted AI services (Ollama, vLLM, Jupyter, ComfyUI, Qdrant, Chroma, Weaviate) | active |
 | `api-exposure` | Public API docs (Swagger/OpenAPI) and enabled GraphQL introspection | active |
+| `exposed-mcp` | An MCP server (tools for AI agents) that greets anyone. One standard handshake, no tool is listed or called | active |
 
 Active checks send only benign, read-only probes. For vulnerability classes that
 offensive scanners *exploit* (e.g. open redirect), crowsnest *detects* the risk

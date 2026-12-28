@@ -182,7 +182,7 @@ def _dns_hygiene(facts: DomainFacts, v: Verdict) -> None:
               f"mx:{name}")
 
 
-def _hosts(hosts: list[Host], domain: str, v: Verdict) -> None:
+def _hosts(hosts: list[Host], domain: str, v: Verdict, exploited: frozenset[str] = frozenset()) -> None:
     for h in hosts:
         if h.state != "unknown":
             if h.name != domain:  # the domain itself also depends on its mail and name servers
@@ -219,21 +219,28 @@ def _hosts(hosts: list[Host], domain: str, v: Verdict) -> None:
                   f"Allow port {port} only from addresses that need it, or put it behind a VPN.",
                   f"port:{port}", "tentative")
         if h.cves:
-            more = f" and {len(h.cves) - 8} more" if len(h.cves) > 8 else ""
-            v.add("host-cve", h.name, "info" if h.shared else "low",
-                  "Software version with published vulnerabilities",
-                  f"Shodan InternetDB links this address to {', '.join(h.cves[:8])}{more}, judged by "
-                  f"version number only.{note}",
+            used = [c for c in h.cves if c in exploited]
+            listed = used + [c for c in h.cves if c not in exploited]
+            more = f" and {len(listed) - 8} more" if len(listed) > 8 else ""
+            attacked = (f" Attackers are known to use {', '.join(used[:5])}"
+                        f"{f' and {len(used) - 5} more' if len(used) > 5 else ''} (CISA's list), so check "
+                        f"{'those' if len(used) > 1 else 'that one'} first.") if used else ""
+            v.add("host-cve", h.name, "info" if h.shared else "medium" if used else "low",
+                  "Software version with a flaw attackers use" if used
+                  else "Software version with published vulnerabilities",
+                  f"Shodan InternetDB links this address to {', '.join(listed[:8])}{more}, judged by "
+                  f"version number only.{attacked}{note}",
                   "Check the installed version. Distributions often patch without changing the number.",
                   "cves", "tentative")
 
 
-def judge(facts: DomainFacts, hosts: list[Host], now: datetime | None = None) -> Verdict:
+def judge(facts: DomainFacts, hosts: list[Host], now: datetime | None = None,
+          exploited: frozenset[str] = frozenset()) -> Verdict:
     v = Verdict()
     _spf(facts, v)
     _dmarc(facts, v)
     _email_hygiene(facts, v)
     _registration(facts, v, now or datetime.now(timezone.utc))
     _dns_hygiene(facts, v)
-    _hosts(hosts, facts.domain, v)
+    _hosts(hosts, facts.domain, v, exploited)
     return v

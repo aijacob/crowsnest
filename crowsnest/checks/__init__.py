@@ -29,6 +29,7 @@ from .js_library import JsLibraryCheck
 from .security_txt import SecurityTxtCheck
 from .exposed_panel import ExposedPanelCheck
 from .api_exposure import ApiExposureCheck
+from .exposed_mcp import ExposedMcpCheck
 
 ALL_CHECKS: list[type[Check]] = [
     SecurityHeadersCheck,
@@ -51,6 +52,7 @@ ALL_CHECKS: list[type[Check]] = [
     SecurityTxtCheck,
     ExposedPanelCheck,
     ApiExposureCheck,
+    ExposedMcpCheck,
 ]
 
 REGISTRY: dict[str, type[Check]] = {c.id: c for c in ALL_CHECKS}
