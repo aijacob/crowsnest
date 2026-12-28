@@ -104,9 +104,11 @@ def coverage(doc: dict) -> list[str]:
                      f"and {'are' if stale != 1 else 'is'} still listed.")
     lived_with = doc.get("accepted") or []
     if lived_with:
-        notes.append(f"{len(lived_with)} finding{'s are' if len(lived_with) != 1 else ' is'} accepted for now: "
-                     + "; ".join(f"{f['title']} ({f['accepted']['reason']}, until {f['accepted']['until']})"
-                                 for f in lived_with[:5]) + ("." if len(lived_with) <= 5 else "; and more in the JSON."))
+        n = len(lived_with)
+        groups = list(dict.fromkeys(f"{f['title']} ({f['accepted']['reason']}, until {f['accepted']['until']})"
+                                    for f in lived_with))
+        notes.append(f"{n} finding{'s are' if n != 1 else ' is'} accepted for now: {'; '.join(groups[:5])}"
+                     + ("." if len(groups) <= 5 else "; and more in the JSON."))
     if doc["truncated"]:
         notes.append("There are more hosts than the limit. Raise --max-hosts to include them.")
     return notes

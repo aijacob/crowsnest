@@ -857,3 +857,12 @@ def test_accepted_risk_leaves_the_list_is_counted_and_comes_back(tmp_path):
     assert not doc["changes"] and "Until the relaunch" in to_terminal(doc)
     back = run(w, store)
     assert [c["kind"] for c in back["changes"]] == ["finding-new"]
+
+
+def test_the_same_accepted_risk_on_several_sites_is_named_once(tmp_path):
+    from datetime import date
+    from crowsnest.accepted import Entry
+    w = World()
+    w.verify()
+    doc = run(w, Store(tmp_path, D), accepted=[Entry("The host does this", date(2099, 1, 1), check="security-txt")])
+    assert len(doc["accepted"]) > 1 and to_terminal(doc).count("The host does this") == 1
