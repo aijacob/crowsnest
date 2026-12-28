@@ -56,6 +56,9 @@ class InlineActiveContentCheck(Check):
         # HTML pages are the site itself; only uploads matter. SVG is risky anywhere.
         if media != "image/svg+xml" and not user_content:
             return []
+        # A folder index or a news page under /media/ is not an upload. A file name is.
+        if response.status_code >= 400 or (media != "image/svg+xml" and "." not in path.rsplit("/", 1)[-1]):
+            return []
         disposition = response.headers.get("content-disposition", "").lower()
         if disposition.startswith("attachment"):
             return []

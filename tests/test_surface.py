@@ -120,6 +120,7 @@ class World:
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(tls_config, "_inspect", lambda *a: ("TLSv1.3", None, None))
+    monkeypatch.setattr(tls_config, "_old_versions", lambda *a: [])
     monkeypatch.setattr("crowsnest.surface.dns.asyncio.sleep", _instant)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -797,3 +798,71 @@ def test_flaws_nobody_uses_stay_low():
     w.exploited = ["CVE-2021-41773"]
     f = found(run(w), "host-cve")[0]
     assert f["severity"] == "low" and "Attackers" not in f["evidence"]
+
+
+# ---- scripts from other companies ----
+
+def _shop(*hosts, login=False):
+    tags = "".join(f'<script src="https://{h}/a.js"></script>' for h in hosts)
+    return f"<title>Shop</title>{tags}" + ("<input type=password>" if login else "")
+
+
+def test_new_script_host_is_news_once_and_louder_on_a_login_page(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.verify()
+    for host in ("js.stripe.test", "cdn.new.test"):
+        w.dns[(host, "A")] = [OTHER]
+    w.page(f"www.{D}", _shop("js.stripe.test", f"static.{D}", login=True))
+    first = run(w, store)
+    assert first["hosts"][f"www.{D}"]["web"]["scripts"] == ["js.stripe.test"]  # your own hosts are not outsiders
+    w.page(f"www.{D}", _shop("js.stripe.test", "cdn.new.test", login=True))
+    change = [c for c in run(w, store)["changes"] if c["kind"] == "script-new"]
+    assert len(change) == 1 and "cdn.new.test" in change[0]["text"] and change[0]["level"] == "alert"
+    w.page(f"www.{D}", _shop("js.stripe.test"))
+    assert not [c for c in run(w, store)["changes"] if c["kind"] == "script-new"]
+    w.page(f"www.{D}", _shop("js.stripe.test", "cdn.new.test"))
+    again = run(w, store)
+    assert not [c for c in again["changes"] if c["kind"] == "script-new"]  # seen before, not news
+    for text in (to_html(again), to_markdown(again)):
+        assert "Scripts from other companies" in text and "stripe" in text
+
+
+def test_state_saved_by_an_older_version_does_not_raise_script_alarms(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.verify()
+    w.page(f"www.{D}", _shop("cdn.new.test"))
+    w.dns[("cdn.new.test", "A")] = [OTHER]
+    path = run(w, store)["saved_to"]
+    doc = json.loads(open(path).read())
+    for key in ("script_hosts", "accepted", "known_exploited"):
+        doc.pop(key)
+    open(path, "w").write(json.dumps(doc))
+    assert not [c for c in run(w, store)["changes"] if c["kind"] == "script-new"]
+
+
+# ---- accepted risks ----
+
+def test_accepted_risk_leaves_the_list_is_counted_and_comes_back(tmp_path):
+    from datetime import date
+    from crowsnest.accepted import Entry
+    w, store = World(), Store(tmp_path, D)
+    w.verify()
+    w.page(f"www.{D}", "<title>Hi</title>")
+    target = found(run(w, store), "security-headers")[0]
+    entry = Entry("Until the relaunch", date(2099, 1, 1), fingerprint=target["fingerprint"])
+    doc = run(w, store, accepted=[entry])
+    assert target["fingerprint"] not in {f["fingerprint"] for f in doc["findings"]}
+    assert doc["accepted"][0]["accepted"]["reason"] == "Until the relaunch"
+    assert doc["accepted"][0]["first_seen"] == target["first_seen"]
+    assert not doc["changes"] and "Until the relaunch" in to_terminal(doc)
+    back = run(w, store)
+    assert [c["kind"] for c in back["changes"]] == ["finding-new"]
+
+
+def test_the_same_accepted_risk_on_several_sites_is_named_once(tmp_path):
+    from datetime import date
+    from crowsnest.accepted import Entry
+    w = World()
+    w.verify()
+    doc = run(w, Store(tmp_path, D), accepted=[Entry("The host does this", date(2099, 1, 1), check="security-txt")])
+    assert len(doc["accepted"]) > 1 and to_terminal(doc).count("The host does this") == 1

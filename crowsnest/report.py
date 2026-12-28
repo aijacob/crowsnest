@@ -51,6 +51,7 @@ def to_json(result: ScanResult) -> str:
         "summary": {"total": len(result.findings), "by_severity": _counts(result)},
         "findings": [_finding_dict(f) for f in result.findings],
         "errors": result.errors,
+        "notes": result.notes,
     }
     return json.dumps(doc, indent=2, ensure_ascii=False)
 
@@ -199,6 +200,7 @@ th {{ background:#f1f5f9; font-size:12px; text-transform:uppercase; letter-spaci
 <h1>crowsnest security report</h1>
 <div class="meta">crowsnest {e(__version__)} &middot; targets: {targets} &middot;
 {len(result.findings)} finding(s)</div>
+{"".join(f"<p>{e(n)}</p>" for n in result.notes)}
 <div class="chips">{chips}</div>
 <table>
 <thead><tr><th>Severity</th><th>Finding</th><th>URL</th><th>Evidence</th>

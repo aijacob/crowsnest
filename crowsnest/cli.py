@@ -4,6 +4,7 @@
     crowsnest scan  --config scan.yaml --i-am-authorized
     crowsnest diff  baseline.json current.json --out diff.json
     crowsnest mobile app.apk --formats html --out mobile
+    crowsnest fix report.json --for nginx
     crowsnest checks
 
     crowsnest discover example.com      public records only, contacts nothing
@@ -30,6 +31,8 @@ from .checks import REGISTRY, select
 from .config import ScanConfig, load_scope
 from .diffing import diff, load_findings, retest_new
 from .engine import Engine, ScanResult
+from .findings import SEVERITIES
+from .harden import SERVERS as HARDEN_FOR
 from .report import FORMATS, render
 from .scope import Scope, ScopeError
 
@@ -129,6 +132,23 @@ def _write_outputs(result, formats, out, retest_baseline) -> None:
             print(rendered)
 
 
+def _accepted(path: str | None) -> list:
+    """Accepted risks still in force. Entries that ran out are named, so nobody wonders why they are back."""
+    if not path:
+        return []
+    from datetime import datetime, timezone
+
+    from .accepted import AcceptedError, load
+    try:
+        live, over = load(path, datetime.now(timezone.utc).date())
+    except AcceptedError as exc:
+        raise SystemExit(f"error: {exc}")
+    for entry in over:
+        print(f"accepted risk ran out on {entry.until}: {entry.check or entry.fingerprint} ({entry.reason})",
+              file=sys.stderr)
+    return live
+
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     if not args.i_am_authorized:
         print(_AUTH_NOTICE, file=sys.stderr)
@@ -154,13 +174,20 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    entries = _accepted(args.accept)
     audit = AuditLog(cfg.audit_log)
     engine = Engine(
         cfg.scope, audit, checks=checks, concurrency=cfg.concurrency, rate_per_sec=cfg.rate,
         auth_headers=cfg.auth_headers or None, auth_cookies=cfg.auth_cookies or None,
-        cve_enabled=cfg.cve_enabled,
+        cve_enabled=cfg.cve_enabled, pages=max(1, args.pages),
     )
     result = asyncio.run(engine.scan(cfg.targets))
+    if entries:
+        from .accepted import split
+        kept, lived_with = split([f.to_dict() for f in result.findings], entries)
+        keep = {f["fingerprint"] for f in kept}
+        result.findings = [f for f in result.findings if f.fingerprint in keep]
+        print(f"accepted for now and left out: {len(lived_with)} finding(s)", file=sys.stderr)
     _maybe_explain(cfg, result, args.explain)
     _write_outputs(result, cfg.formats, args.out, args.retest_new)
 
@@ -170,10 +197,21 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         if sent:
             print(f"notified: {', '.join(sent)}", file=sys.stderr)
 
-    highest = max((f.severity for f in result.findings), default="info")
-    print(f"crowsnest: {len(result.findings)} finding(s), highest severity: {highest}",
-          file=sys.stderr)
-    return 1 if highest in ("medium", "high", "critical") else 0
+    highest = _highest(result.findings)
+    print(f"crowsnest: {len(result.findings)} finding(s), highest severity: {highest}", file=sys.stderr)
+    for note in result.notes:
+        print(f"crowsnest: {note}", file=sys.stderr)
+    if result.errors:
+        print(f"crowsnest: {len(result.errors)} request(s) or check(s) did not finish, listed under errors in the "
+              "JSON report", file=sys.stderr)
+    if len(result.errors) >= len(cfg.targets) and not result.completed:
+        return 2  # nothing was looked at, which is not the same as nothing found
+    return 0 if args.fail_on == "never" or not result.findings else int(
+        SEVERITIES.index(highest) >= SEVERITIES.index(args.fail_on))
+
+
+def _highest(findings) -> str:
+    return max((f.severity for f in findings), default="info", key=SEVERITIES.index)
 
 
 def _cmd_mobile(args: argparse.Namespace) -> int:
@@ -186,7 +224,7 @@ def _cmd_mobile(args: argparse.Namespace) -> int:
     findings = analyze(args.path)
     result = ScanResult(targets=[args.path], findings=findings)
     _write_outputs(result, formats, args.out, None)
-    highest = max((f.severity for f in findings), default="info")
+    highest = _highest(findings)
     print(f"crowsnest mobile: {len(findings)} finding(s), highest severity: {highest}",
           file=sys.stderr)
     return 1 if highest in ("medium", "high", "critical") else 0
@@ -282,6 +320,7 @@ def _surface(args: argparse.Namespace, contact_sites: bool) -> int:
     if contact_sites:
         options.pages, options.rate = max(1, args.pages), args.rate
         options.common_names, options.cve = args.common_names, args.cve
+        options.accepted = _accepted(args.accept)
         store.dir.mkdir(parents=True, exist_ok=True)
         audit = AuditLog(args.audit_log or default_audit(store))
     try:
@@ -350,6 +389,24 @@ The value only works on this machine. To use it in CI, store the contents of
     return 1
 
 
+def _cmd_fix(args: argparse.Namespace) -> int:
+    from .harden import load, write
+    try:
+        findings = load(Path(args.report).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"error: {args.report}: {exc}", file=sys.stderr)
+        return 2
+    settings, notes = write(findings, args.server)
+    if args.out and settings:
+        Path(args.out).write_text(settings + "\n", encoding="utf-8")
+        print(f"wrote {args.out}", file=sys.stderr)
+    else:
+        print(settings or f"Nothing in this report is fixed in the {args.server} settings.")
+    for note in notes:
+        print(f"- {note}", file=sys.stderr)
+    return 0
+
+
 def _cmd_checks(_args: argparse.Namespace) -> int:
     for cid, cls in sorted(REGISTRY.items()):
         print(f"{cid:24} {cls.mode:8} {cls.title}")
@@ -372,7 +429,8 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--header", action="append", help="auth header 'Key: Value' (repeatable)")
     scan.add_argument("--openapi", help="OpenAPI/Swagger spec file; expands into targets")
     scan.add_argument("--openapi-base", help="base URL override for the OpenAPI spec")
-    scan.add_argument("--cve", action="store_true", help="enrich findings with known-CVE lookups")
+    scan.add_argument("--cve", action="store_true", help="look up the versions a site shows at OSV and NVD (sends product names and versions, "
+                           "never the address)")
     scan.add_argument("--explain", action="store_true", help="add AI remediation guidance (opt-in)")
     scan.add_argument("--formats", help=f"comma list: {', '.join(FORMATS)}")
     scan.add_argument("--out", help="output path (suffix added per format if multiple)")
@@ -380,6 +438,11 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--audit-log", help="append-only JSONL audit trail path")
     scan.add_argument("--concurrency", type=int, default=None)
     scan.add_argument("--rate", type=float, default=None, help="max requests/sec")
+    scan.add_argument("--pages", type=int, default=1,
+                      help="pages to read per site, following its own links and robots.txt (default 1)")
+    scan.add_argument("--accept", metavar="FILE", help="risks you accept for now, each with a reason and an end date")
+    scan.add_argument("--fail-on", choices=(*SEVERITIES, "never"), default="medium",
+                      help="exit 1 when a finding is at least this severe (default medium)")
     scan.set_defaults(func=_cmd_scan)
 
     mob = sub.add_parser("mobile", help="static analysis of an APK/IPA/plist/dir")
@@ -424,11 +487,19 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--rate", type=float, default=5.0, help="max requests/sec to any one host")
     w.add_argument("--common-names", action="store_true",
                    help="also ask public DNS whether everyday names (staging, vpn, ...) exist")
-    w.add_argument("--cve", action="store_true", help="look up disclosed versions in the local CVE seed data")
+    w.add_argument("--cve", action="store_true", help="look up the versions your sites show at OSV and NVD (sends product names and versions, "
+                        "never an address)")
+    w.add_argument("--accept", metavar="FILE", help="risks you accept for now, each with a reason and an end date")
     w.add_argument("--fail-on", choices=("new", "any", "never"), default="new",
                    help="exit 1 on new problems of medium severity or above (default), any, or never")
     w.add_argument("--audit-log", help="append-only JSONL audit trail path (default: with the saved runs)")
     w.set_defaults(func=_cmd_watch)
+
+    fx = sub.add_parser("fix", help="turn a JSON report into settings to paste into your server or host")
+    fx.add_argument("report", help="JSON report from scan or watch")
+    fx.add_argument("--for", dest="server", required=True, choices=HARDEN_FOR)
+    fx.add_argument("--out", help="write the settings here instead of printing them")
+    fx.set_defaults(func=_cmd_fix)
 
     lc = sub.add_parser("checks", help="list available checks")
     lc.set_defaults(func=_cmd_checks)

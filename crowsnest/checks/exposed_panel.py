@@ -55,7 +55,7 @@ PANELS: tuple[_Panel, ...] = (
     # Self-hosted AI services. Most ship with no login at all.
     _Panel("/api/tags", _rx(r'\A\s*\{\s*"models"\s*:\s*\[[^\]]*"(?:digest|modified_at)"\s*:'),
            "Ollama model server is open to the internet", "high", _AI),
-    _Panel("/v1/models", _rx(r'"object"\s*:\s*"list"[\s\S]*"owned_by"\s*:\s*"(?:vllm|llamacpp|library|sglang|'
+    _Panel("/v1/models", _rx(r'"object"\s*:\s*"list"[\s\S]{0,4000}"owned_by"\s*:\s*"(?:vllm|llamacpp|library|sglang|'
                              r'organization_owner|localai)"'),
            "AI model server answers without a key", "high", _AI),
     _Panel("/collections", _rx(r'"result"\s*:\s*\{\s*"collections"\s*:\s*\['),

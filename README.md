@@ -66,8 +66,8 @@ crowsnest scan \
 - `--scope` points at a deny-by-default allowlist (see [scope.example.yaml](https://github.com/aijacob/crowsnest/blob/main/scope.example.yaml)),
   or use `--scope-host example.com` for a one-off.
 - `--i-am-authorized` is required and affirms you have written permission.
-- Exit code is non-zero when any medium-or-higher finding is present, so it slots
-  into CI.
+- Exit code is 1 when any medium-or-higher finding is present, so it slots into CI
+  (`--fail-on` changes the level).
 - A full, repeatable scan can live in one profile: `crowsnest scan --config scan.yaml`
   (see [scan.example.yaml](https://github.com/aijacob/crowsnest/blob/main/scan.example.yaml)).
 
@@ -119,6 +119,10 @@ Beyond the site checks below, it reports:
 `watch` also reads certificate transparency logs every run and tells you when a new
 certificate is issued for your domain, which catches shadow IT and mis-issuance early.
 
+It also keeps a list of every outside company whose scripts run on your pages, and tells you when a new one
+appears, loudest on pages where people type a password. That is how card skimmers arrive, and what PCI DSS
+6.4.3 and 11.6.1 ask you to track.
+
 Useful options: `--pages 25` reads more of each site, `--common-names` also asks
 public DNS about everyday names like `staging` and `vpn`, `--lookalikes` finds
 registered domains that impersonate yours, and `--import-bbot output.json` or
@@ -147,7 +151,7 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     steps:
-      - uses: aijacob/crowsnest@v0.6.0
+      - uses: aijacob/crowsnest@v0.7.0
         with:
           domain: example.com
           verify-key: ${{ secrets.CROWSNEST_VERIFY_KEY }}
@@ -193,6 +197,8 @@ with `--import-bbot` or `--import-nuclei`.
 | `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list), and self-hosted AI services (Ollama, vLLM, Jupyter, ComfyUI, Qdrant, Chroma, Weaviate) | active |
 | `api-exposure` | Public API docs (Swagger/OpenAPI) and enabled GraphQL introspection | active |
 | `exposed-mcp` | An MCP server (tools for AI agents) that greets anyone. One standard handshake, no tool is listed or called | active |
+| `third-party-script` | Scripts from hosts that served malware (polyfill.io and its relatives) or from names nobody owns any more | active |
+| `end-of-support` | PHP, nginx, Apache, OpenSSL and Python release lines that no longer get security fixes | passive |
 
 Active checks send only benign, read-only probes. For vulnerability classes that
 offensive scanners *exploit* (e.g. open redirect), crowsnest *detects* the risk
@@ -215,9 +221,18 @@ with a non-destructive observation and never weaponizes it.
   targets (templates like `/users/{id}` get a safe placeholder).
 - **Authenticated scanning:** `--header "Authorization: Bearer <token>"` (repeatable)
   or an `auth:` config block, to scan behind a login.
-- **CVE enrichment:** `--cve` maps disclosed version banners to known CVEs from a
-  local seed dataset. Informational and clearly labelled; never fetches or runs
-  exploits.
+- **Live vulnerability lookup:** `--cve` asks [OSV](https://osv.dev) about the libraries your pages load
+  from a CDN and [NVD](https://nvd.nist.gov) about the server versions you show, says what to upgrade to,
+  and puts flaws attackers are known to use first. Only product names and versions are sent, never your
+  address. If NVD is down it falls back to a small built-in list and says so.
+- **Settings to paste:** `crowsnest fix report.json --for nginx` turns a report into the exact lines for
+  nginx, Apache, Caddy, Cloudflare, Netlify or Vercel. It changes nothing by itself.
+- **Accepted risks:** `--accept accepted.yaml` leaves out what you decided to live with. Each entry needs a
+  reason and an end date within a year, and the report still counts them.
+  See [accepted.example.yaml](https://github.com/aijacob/crowsnest/blob/main/accepted.example.yaml).
+- **More pages:** `scan --pages 20` follows a site's own links and respects robots.txt.
+- **CI gate:** `--fail-on high` sets how serious a finding has to be to fail the run. A scan that could not
+  look at anything exits with 2, so it never passes for clean.
 - **AI remediation (opt-in):** `--explain` turns each finding into clearer
   remediation guidance via a pluggable provider (OpenAI-compatible or Ollama; a
   deterministic offline stub by default). Remediation only, never payloads.

@@ -63,6 +63,14 @@ def headline(doc: dict) -> str:
     return f"{n} thing{'s' if n != 1 else ''} to fix first."
 
 
+def script_rows(doc: dict) -> list[tuple[str, list[str]]]:
+    """(site, outside hosts its pages load scripts from)."""
+    return [(h["name"], h["web"]["scripts"]) for h in live_hosts(doc) if h["web"].get("scripts")]
+
+
+SCRIPTS_NOTE = "A script runs with the full rights of the page it is on. Remove what you no longer use."
+
+
 def live_hosts(doc: dict) -> list[dict]:
     return [h for h in doc["hosts"].values() if h["state"] in ("live", "dangling")]
 
@@ -94,6 +102,13 @@ def coverage(doc: dict) -> list[str]:
     if stale:
         notes.append(f"{stale} earlier finding{'s' if stale != 1 else ''} could not be rechecked this time "
                      f"and {'are' if stale != 1 else 'is'} still listed.")
+    lived_with = doc.get("accepted") or []
+    if lived_with:
+        n = len(lived_with)
+        groups = list(dict.fromkeys(f"{f['title']} ({f['accepted']['reason']}, until {f['accepted']['until']})"
+                                    for f in lived_with))
+        notes.append(f"{n} finding{'s are' if n != 1 else ' is'} accepted for now: {'; '.join(groups[:5])}"
+                     + ("." if len(groups) <= 5 else "; and more in the JSON."))
     if doc["truncated"]:
         notes.append("There are more hosts than the limit. Raise --max-hosts to include them.")
     return notes
@@ -180,6 +195,10 @@ def to_markdown(doc: dict) -> str:
         web = h["web"]
         answers = f"{web['status']} {web['title']}" if web else h["state"]
         out.append(f"| {_md(h['name'])} | {_md(answers)} | {_md(h['provider'] or ', '.join(h['networks']))} |")
+    scripts = script_rows(doc)
+    if scripts:
+        out += ["", "## Scripts from other companies", "", SCRIPTS_NOTE, "", "| Site | Loads scripts from |", "|---|---|"]
+        out += [f"| {_md(name)} | {_md(', '.join(hosts))} |" for name, hosts in scripts]
     notes = coverage(doc)
     if notes:
         out += ["", "## Not covered", ""] + [f"- {_md(n)}" for n in notes]
@@ -290,6 +309,12 @@ def to_html(doc: dict) -> str:
     parts.append(f"<h2>Your {len(rows)} live host{'s' if len(rows) != 1 else ''}</h2><div class='wrap'><table><thead><tr>"
                  "<th>Host</th><th>What answers</th><th>Where it runs</th></tr></thead>"
                  f"<tbody>{''.join(rows)}</tbody></table></div>")
+    scripts = script_rows(doc)
+    if scripts:
+        parts.append(f"<h2>Scripts from other companies</h2><p>{SCRIPTS_NOTE}</p><div class='wrap'><table><thead><tr>"
+                     "<th>Site</th><th>Loads scripts from</th></tr></thead><tbody>"
+                     + "".join(f"<tr><td class='host'>{e(name)}</td><td>{e(', '.join(hosts))}</td></tr>"
+                               for name, hosts in scripts) + "</tbody></table></div>")
     notes = coverage(doc)
     ok = [s["name"] for s in doc["sources"] if s["ok"]]
     cert_line = (f" {len(doc['certs'])} certificate(s) seen in CT logs in the last 120 days."

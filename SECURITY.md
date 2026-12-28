@@ -46,6 +46,14 @@ finding is a different, and riskier, kind of tool.
   query. No query, mutation or payload is ever run against your data.
 - `exposed-mcp` sends one standard MCP `initialize` greeting per path, without a login. It never lists or
   calls a tool.
+- `cors-reflection` sends up to four GETs with a different `Origin` header and reads the reply headers.
+- `tls-config` offers TLS 1.1 and 1.0 on their own to see whether they are still accepted. Nothing is sent
+  over those connections.
+- `third-party-script` asks DNS whether the hosts your scripts come from exist. It never contacts them.
+- `--cve` sends product names and versions to OSV and NVD, never an address. Nothing is sent to your site
+  because of a match.
+- `crowsnest fix` prints settings and changes nothing. They are built from fixed text, never from what a
+  site answered.
 - Lookalike-domain discovery and the certificate transparency watch read public DNS and
   logs only. They never contact the lookalike's or certificate's hosts.
 - Imported BBOT and Nuclei findings are kept as unconfirmed and clearly labelled;

@@ -5,6 +5,7 @@ import os
 import socket
 import ssl
 import tempfile
+import warnings
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -31,6 +32,7 @@ def evaluate(
     cert: dict | None,
     cert_error: str | None,
     now: datetime,
+    old_versions: list[str] | None = None,
 ) -> list[Finding]:
     """Pure evaluation of a TLS observation. Unit-tested without a live socket."""
     findings: list[Finding] = []
@@ -41,6 +43,17 @@ def evaluate(
                 url=url, evidence=f"Certificate verification failed: {cert_error}.",
                 remediation="Install a valid certificate chain trusted by major roots.",
                 key="cert-invalid",
+            )
+        )
+    accepted = [v for v in old_versions or [] if v != version]
+    if accepted:
+        findings.append(
+            Finding(
+                check_id="tls-config", title=f"Still accepts {' and '.join(accepted)}", severity="low",
+                url=url, evidence=f"A handshake that offered nothing newer than {accepted[0]} was completed.",
+                remediation="Allow only TLS 1.2 and 1.3. No current browser needs the older ones, and PCI DSS "
+                "does not accept them.",
+                key="old-proto",
             )
         )
     if version and version in _WEAK_PROTOCOLS:
@@ -119,9 +132,31 @@ def _inspect(host: str, port: int, address: str | None = None
         return None, None, cert_error
 
 
+def _old_versions(host: str, port: int, address: str) -> list[str]:
+    """Retired TLS versions the server still completes a handshake with. A normal connection picks the
+    best version both sides know, so it never shows this: each old one has to be offered alone."""
+    accepted = []
+    for name in ("TLSv1.1", "TLSv1"):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # nothing is sent, only the version is read
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion[name.replace(".", "_")]
+            ctx.set_ciphers("ALL:@SECLEVEL=0")
+            with socket.create_connection((address, port), timeout=10) as sock:
+                with ctx.wrap_socket(sock, server_hostname=host) as ss:
+                    if ss.version() == name:
+                        accepted.append(name)
+        except (ssl.SSLError, OSError, ValueError):
+            continue  # refused, or this Python cannot speak it: either way nothing to report
+    return accepted
+
+
 class TlsConfigCheck(Check):
-    """Inspects negotiated protocol and certificate validity/expiry via a single
-    TLS handshake. Read-only transport inspection, no fingerprint spoofing."""
+    """Reads the certificate and protocol from a normal TLS handshake, then offers TLS 1.1
+    and 1.0 on their own to see whether they are still accepted. Nothing is sent over
+    those connections."""
 
     id = "tls-config"
     title = "TLS configuration"
@@ -140,10 +175,11 @@ class TlsConfigCheck(Check):
             # IPv4 first: a machine without IPv6 would otherwise report a failure.
             address = sorted(ips, key=lambda ip: ":" in ip)[0]
             version, cert, cert_error = await asyncio.to_thread(_inspect, host, port, address)
+            old = await asyncio.to_thread(_old_versions, host, port, address) if version else []
         except ScopeError:
             raise
         except Exception:  # pragma: no cover - network edge cases
             return []
         self.certificate_names[host] = [
             value for kind, value in (cert or {}).get("subjectAltName", ()) if kind == "DNS"]
-        return evaluate(url, version, cert, cert_error, datetime.now(timezone.utc))
+        return evaluate(url, version, cert, cert_error, datetime.now(timezone.utc), old)

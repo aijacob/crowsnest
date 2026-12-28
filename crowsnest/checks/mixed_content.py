@@ -22,7 +22,7 @@ class MixedContentCheck(Check):
             return []
         html = H.body_text(response)
         insecure = []
-        for attr, res_url in H.iter_attr_urls(html):
+        for attr, res_url in H.iter_loaded(html):
             if res_url.lower().startswith("http://"):
                 insecure.append(f"{attr}={res_url}")
         if not insecure:
