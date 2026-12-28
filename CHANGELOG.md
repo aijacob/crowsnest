@@ -2,12 +2,21 @@
 
 All notable changes to crowsnest are documented here.
 
-## [0.7.0] - 2026-12-28
+## [0.7.0] - 2026-12-29
 
 The first release since 0.4.0. It also brings everything listed under 0.5.0 and 0.6.0, which were written
 down but never published.
 
 ### Added
+- **What a live site shows of the 111 production topics** that `preflight production` goes through in the code:
+  - `cache-control`: a login cookie that a CDN already serves from its cache, or may, and signed-in pages marked as
+    public. That is how one customer sees another customer's account.
+  - `exposed-panel`: Prometheus, public metrics, the Go profiler, Bull Board, Celery Flower, Laravel Horizon and
+    Telescope, Traefik, Consul, and health checks that give away settings.
+  - `delivery`: HTTP/2 off, uncompressed pages, and files fetched again on every visit. Informational only.
+  - `dns-redundancy` and `origin-exposed` in `watch`: a single name server, and names that point straight at the
+    server behind your CDN.
+  It never opens addresses that may start something, such as cron routes, and never sends bursts to test rate limits.
 - **`crowsnest fix`:** turns a JSON report into settings to paste into nginx, Apache, Caddy, Cloudflare, Netlify
   or Vercel. The nginx and Apache output was applied to real servers: every finding it covers was gone on the
   next scan. The Content-Security-Policy starts in report-only mode, so it cannot take a site down.

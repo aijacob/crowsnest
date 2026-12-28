@@ -30,7 +30,8 @@ class World:
     def __init__(self):
         self.dns = {
             (D, "A"): [WEB], (f"www.{D}", "A"): [WEB], (D, "MX"): ["10 mail." + D + "."],
-            (f"mail.{D}", "A"): [WEB], (D, "NS"): ["ns1.host.test."], ("ns1.host.test", "A"): [WEB],
+            (f"mail.{D}", "A"): [WEB], (D, "NS"): ["ns1.host.test.", "ns2.host.test."], ("ns1.host.test", "A"): [WEB],
+            ("ns2.host.test", "A"): [WEB],
             (D, "TXT"): ["v=spf1 a -all"], (f"_dmarc.{D}", "TXT"): ["v=DMARC1; p=reject"],
             (D, "CAA"): ['0 issue "letsencrypt.org"'], (D, "DS"): ["1 13 2 AA"],
             (f"_mta-sts.{D}", "TXT"): ["v=STSv1; id=20261201000000Z"],
@@ -375,6 +376,13 @@ def test_good_domain_is_clean():
     doc = run(World())
     assert doc["findings"] == []
     assert grade(doc)[0] == ""  # never graded on public records alone
+
+
+def test_a_single_name_server():
+    w = World()
+    w.dns[(D, "NS")] = ["ns1.host.test."]
+    assert [f["severity"] for f in found(run(w), "dns-redundancy")] == ["low"]
+    assert not found(run(World()), "dns-redundancy")
 
 
 def test_email_hygiene_reported_only_when_mail_is_configured():

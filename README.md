@@ -113,6 +113,7 @@ Beyond the site checks below, it reports:
 | `domain-expiry`, `transfer-lock` | Registration ending soon, or not locked against transfer |
 | `exposed-service`, `host-cve` | Databases, remote desktop and similar on record at Shodan InternetDB. Flaws on CISA's list of the ones attackers use come first |
 | `private-address`, `test-site` | Internal addresses in public DNS, open staging sites |
+| `dns-redundancy`, `origin-exposed` | Only one name server, or names that give away the server behind your CDN |
 | `dnssec`, `caa` | Optional DNS protections that are off |
 | `lookalike-domain` | Registered domains that impersonate yours (with `--lookalikes`) |
 
@@ -184,7 +185,7 @@ with `--import-bbot` or `--import-nuclei`.
 | `mixed-content` | HTTPS page loading plaintext subresources | passive |
 | `subresource-integrity` | Cross-origin script/stylesheet without SRI | passive |
 | `directory-listing` | Auto-generated directory index exposed | passive |
-| `cache-control` | Cookie-bearing response that shared caches may store | passive |
+| `cache-control` | A login cookie or signed-in page that a CDN may hand to the next visitor, and other replies with cookies that shared caches may store | passive |
 | `open-redirect` | Redirect parameter that bounces to an external origin | active |
 | `info-disclosure` | Software versions leaked in response headers | passive |
 | `inline-active-content` | Uploaded SVG, HTML or XML served inline without a sandbox or attachment disposition | passive |
@@ -194,9 +195,10 @@ with `--import-bbot` or `--import-nuclei`.
 | `exposed-secret` | Live keys (Stripe, GitHub, AWS, OpenAI, Supabase and more) in pages, scripts and source maps (shown masked, never tested) | active |
 | `js-library` | jQuery, Bootstrap, Lodash and others older than a published security fix | passive |
 | `security-txt` | Missing or expired security contact file | active |
-| `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list), and self-hosted AI services (Ollama, vLLM, Jupyter, ComfyUI, Qdrant, Chroma, Weaviate) | active |
+| `exposed-panel` | Management and database tools reachable from the internet (Elasticsearch, Solr, Adminer, phpMyAdmin, Spring actuator, WordPress user list), monitoring and job pages (Prometheus, metrics, Go pprof, Bull Board, Flower, Horizon, Telescope, Traefik, talkative health checks), and self-hosted AI services (Ollama, vLLM, Jupyter, ComfyUI, Qdrant, Chroma, Weaviate) | active |
 | `api-exposure` | Public API docs (Swagger/OpenAPI) and enabled GraphQL introspection | active |
 | `exposed-mcp` | An MCP server (tools for AI agents) that greets anyone. One standard handshake, no tool is listed or called | active |
+| `delivery` | HTTP/2 off, pages sent uncompressed, files that never change fetched on every visit. Informational | active |
 | `third-party-script` | Scripts from hosts that served malware (polyfill.io and its relatives) or from names nobody owns any more | active |
 | `end-of-support` | PHP, nginx, Apache, OpenSSL and Python release lines that no longer get security fixes | passive |
 
