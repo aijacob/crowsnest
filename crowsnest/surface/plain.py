@@ -42,6 +42,11 @@ WHY = {
     "test-site": "Test sites tend to run older code and weaker passwords, and they are easy to forget.",
     "private-address": "The record tells outsiders how your internal network is numbered.",
     "dnssec": "DNSSEC lets others check that DNS answers really come from you. Optional for most sites.",
+    "dns-redundancy": "Everything you have online depends on one machine answering. When it does not, your site and "
+                      "mail disappear.",
+    "origin-exposed": "Your CDN filters attacks, but only for visitors who come through it. Whoever knows the server's "
+                      "own address goes around it.",
+    "delivery": "Not a security problem. Visitors wait longer and you pay for more traffic than needed.",
     "caa": "A CAA record limits which companies may issue certificates for you. Optional, and quick to add.",
     "security-txt": "It gives people who spot a problem a way to tell you before they tell others.",
     "exposed-panel": "This admin or database tool answers to the whole internet. Attackers find these in "

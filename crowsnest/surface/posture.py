@@ -7,6 +7,7 @@ fixed or invent a new one.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from ..findings import Finding
@@ -168,6 +169,14 @@ def _dns_hygiene(facts: DomainFacts, v: Verdict) -> None:
             v.add("caa", d, "info", "Any certificate authority may issue for you",
                   f"{d} has no CAA record.",
                   f'Add a CAA record naming the authority you use, e.g. 0 issue "letsencrypt.org".')
+    if facts.ns.known and facts.ns.records:
+        v.checked(d, "dns-redundancy")
+        servers = sorted({r.rstrip(".").lower() for r in facts.ns.records})
+        if len(servers) == 1:
+            v.add("dns-redundancy", d, "low", "Only one name server",
+                  f"{d} lists {servers[0]} and nothing else.",
+                  "Use at least two name servers on different networks. When this one is down, your site and mail "
+                  "cannot be found, however well they run.", "single")
     if facts.mx.known and facts.ns.known and facts.servers_known:
         v.checked(d, "dangling-dns")
     for name in facts.missing_ns:
@@ -180,6 +189,30 @@ def _dns_hygiene(facts: DomainFacts, v: Verdict) -> None:
               f"{d} lists {name} for mail, and both DNS resolvers say that name does not exist.",
               "Remove the MX record. Mail sent to it is lost, or read by whoever registers the name.",
               f"mx:{name}")
+
+
+_CDN_NETWORK = re.compile(r"CLOUDFLARENET|FASTLY|AKAMAI|INCAPSULA|SUCURI|BUNNY|CDN77|AS13335\b", re.IGNORECASE)
+# Names that people give to the machine behind the CDN.
+_BEHIND = re.compile(r"^(?:origin|direct|backend|server\d*|real|realip|cpanel|whm|plesk|ftp|ssh|vps\d*)(?:[-.]|$)")
+
+
+def _origin(hosts: list[Host], domain: str, v: Verdict) -> None:
+    """A CDN stops floods and filters attacks only while nobody knows the address behind it."""
+    def fronted(h: Host) -> bool:
+        return h.provider_kind == "cdn" or any(_CDN_NETWORK.search(n) for n in h.networks)
+
+    front = next((h for h in hosts if h.name in (domain, f"www.{domain}") and h.state == "live" and fronted(h)), None)
+    if not front:
+        return
+    v.checked(domain, "origin-exposed")
+    shown = [h for h in hosts if h.state == "live" and h.ips and h.networks and not fronted(h) and not h.private
+             and not h.shared and h.provider_kind != "saas" and _BEHIND.match(h.name.removesuffix("." + domain))]
+    if shown:
+        names = ", ".join(h.name for h in shown[:4]) + (f" and {len(shown) - 4} more" if len(shown) > 4 else "")
+        v.add("origin-exposed", domain, "low", "The server behind your CDN may be easy to find",
+              f"{front.name} is behind a CDN, and {names} point straight at a server.",
+              "Remove names that are not needed, and let the server's firewall accept web traffic only from the CDN. "
+              "Otherwise its filters and its protection against floods can be walked around.", "origin", "tentative")
 
 
 def _hosts(hosts: list[Host], domain: str, v: Verdict, exploited: frozenset[str] = frozenset()) -> None:
@@ -243,4 +276,5 @@ def judge(facts: DomainFacts, hosts: list[Host], now: datetime | None = None,
     _registration(facts, v, now or datetime.now(timezone.utc))
     _dns_hygiene(facts, v)
     _hosts(hosts, facts.domain, v, exploited)
+    _origin(hosts, facts.domain, v)
     return v

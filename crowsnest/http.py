@@ -137,8 +137,9 @@ class ScopedClient:
             # The body is already decoded, so headers describing the wire form go.
             headers = [(k, v) for k, v in resp.headers.multi_items()
                        if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")]
-            return httpx.Response(resp.status_code, headers=headers, content=b"".join(chunks),
-                                  request=resp.request)
+            # A check that looks at delivery still needs to know how the page was packed.
+            return httpx.Response(resp.status_code, headers=headers, content=b"".join(chunks), request=resp.request,
+                                  extensions={"encoding": resp.headers.get("content-encoding", "").lower()})
 
     async def request(self, method: str, url: str, *, follow: bool = True,
                       max_body: int | None = None, **kw) -> httpx.Response:

@@ -25,12 +25,20 @@ def _rx(pattern: str) -> re.Pattern:
     return re.compile(pattern.encode(), re.IGNORECASE)
 
 
+# Settings, addresses and memory figures inside a health reply. Plain "status", "uptime" and "version" are fine.
+_HEALTH = _rx(r'\A\s*\{[\s\S]*"(?:database_?url|connection_?string|redis_?url|node_?env|env(?:ironment)?_?variables|'
+              r'hostname|heapUsed|heapTotal|memoryUsage|db_?host|dsn|cwd)"\s*:')
+_HEALTH_FIX = ("Answer only whether the app can serve. Keep host names, settings and memory figures on an internal port.")
+
 _VPN = "Restrict it to a VPN or an IP allowlist, and require authentication."
 
 _AI = ("Bind it to localhost or a private network, and put a login in front of it. Otherwise anyone can run "
        "models at your cost, read what is loaded, and reach any flaw in it.")
 _DATA = ("Turn on API keys and allow only your own servers to connect. An open vector database gives away the "
          "documents behind your AI features, and lets others change its answers.")
+
+_OPS = ("Serve it on an internal port, or put a login in front of it. It tells an attacker what runs here, how busy it "
+        "is and where it is weak.")
 
 # Management and data interfaces whose mere public reachability is a recognised risk.
 # Each is confirmed by a signature in the body, never by status code alone.
@@ -52,6 +60,30 @@ PANELS: tuple[_Panel, ...] = (
            "Turn off mod_info, or restrict /server-info to local addresses."),
     _Panel("/wp-json/wp/v2/users", _rx(r'"slug"\s*:\s*"'), "WordPress user names are public", "low",
            "Block the users REST route, so attackers cannot list valid account names to target."),
+    # Monitoring and job pages. Handy during development, then forgotten.
+    _Panel("/metrics", _rx(r"(?:\A|\n)# (?:HELP|TYPE) \w+ "), "Metrics are public", "low", _OPS),
+    _Panel("/debug/pprof/", _rx(r"Types of profiles available|/debug/pprof/"), "Go profiler is public", "medium",
+           "Serve net/http/pprof on localhost only. A visitor can read memory contents and slow the server down."),
+    _Panel("/debug/vars", _rx(r'\A\s*\{[\s\S]*"(?:cmdline|memstats)"\s*:'), "Go debug variables are public", "medium",
+           "Serve expvar on localhost only. It shows the command line, which can hold passwords."),
+    _Panel("/api/v1/status/config", _rx(r'"status"\s*:\s*"success"[\s\S]{0,40}"yaml"\s*:'),
+           "Prometheus is open to the internet", "high", _VPN),
+    _Panel("/api/rawdata", _rx(r'\A\s*\{\s*"(?:routers|middlewares|services)"\s*:'), "Traefik dashboard is public", "medium",
+           "Turn off `api.insecure`, or put the dashboard behind a login."),
+    _Panel("/v1/agent/self", _rx(r'"Config"\s*:\s*\{[\s\S]{0,400}"Datacenter"\s*:'), "Consul is open to the internet",
+           "high", _VPN),
+    _Panel("/admin/queues", _rx(r"<title>\s*Bull(?:\s*-?\s*Board|\s+Dashboard)"), "Job queue dashboard is public", "high",
+           "Require an admin login. Visitors can read the data of every job, and retry or delete jobs."),
+    _Panel("/horizon/api/stats", _rx(r'"jobsPerMinute"\s*:'), "Laravel Horizon is public", "medium",
+           "Limit it with the viewHorizon gate."),
+    _Panel("/telescope/requests", _rx(r"<title>\s*Telescope|telescope-api|id=\"telescope\""), "Laravel Telescope is public",
+           "critical", "Remove Telescope from production or limit it with the viewTelescope gate. It shows every request, "
+           "with passwords and session cookies."),
+    _Panel("/flower/", _rx(r"<title>\s*Flower"), "Celery Flower is public", "high",
+           "Require a login. Visitors can read the arguments of every task, and stop workers."),
+    # A health check should say yes or no. These words mean it also says how to attack.
+    _Panel("/health", _HEALTH, "Health check tells too much", "low", _HEALTH_FIX),
+    _Panel("/api/health", _HEALTH, "Health check tells too much", "low", _HEALTH_FIX),
     # Self-hosted AI services. Most ship with no login at all.
     _Panel("/api/tags", _rx(r'\A\s*\{\s*"models"\s*:\s*\[[^\]]*"(?:digest|modified_at)"\s*:'),
            "Ollama model server is open to the internet", "high", _AI),
