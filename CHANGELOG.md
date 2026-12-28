@@ -2,7 +2,7 @@
 
 All notable changes to crowsnest are documented here.
 
-## [0.7.0] - 2026-12-29
+## [0.7.0] - 2026-12-28
 
 The first release since 0.4.0. It also brings everything listed under 0.5.0 and 0.6.0, which were written
 down but never published.
