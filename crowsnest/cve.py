@@ -64,7 +64,10 @@ def enrich(findings: list[Finding], db: list[dict] | None = None) -> list[Findin
             if key in seen:
                 continue
             seen.add(key)
+            hits = sorted(hits, key=lambda h: not h.get("known_exploited"))
             ids = ", ".join(h["cve"] for h in hits)
+            used = [h["cve"] for h in hits if h.get("known_exploited")]
+            attacked = f"Attackers are known to use {', '.join(used)} (CISA's list). " if used else ""
             worst = _worst_severity([h.get("severity", "info") for h in hits])
             out.append(
                 Finding(
@@ -72,7 +75,7 @@ def enrich(findings: list[Finding], db: list[dict] | None = None) -> list[Findin
                     title=f"{product} {version} has known CVEs",
                     severity=worst,
                     url=f.url,
-                    evidence=f"Disclosed {product}/{version} matches seed-DB CVEs: {ids}. "
+                    evidence=f"Disclosed {product}/{version} matches seed-DB CVEs: {ids}. {attacked}"
                     "Confirm against an authoritative advisory for your exact build.",
                     remediation=f"Upgrade {product} to a fixed release and re-scan.",
                     confidence="tentative",

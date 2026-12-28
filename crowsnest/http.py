@@ -99,6 +99,8 @@ class ScopedClient:
         self.audit = audit
         self._rate, self._per_host = rate_per_sec, rate_per_host
         self._limiters: dict[str, RateLimiter] = {}
+        # True when requests carry a login, so "answers without one" cannot be judged.
+        self.signed_in = bool(auth_headers or auth_cookies)
         self.max_redirects = max_redirects
         self.max_body = max_body
         headers = {"User-Agent": USER_AGENT}
@@ -175,6 +177,6 @@ class ScopedClient:
 
     async def post(self, url: str, **kw) -> httpx.Response:
         """A single POST, never redirect-followed. Used only for read-only probes such as
-        a GraphQL introspection query."""
+        a GraphQL introspection query or an MCP greeting."""
         kw.setdefault("follow", False)
         return await self.request("POST", url, **kw)

@@ -2,6 +2,19 @@
 
 All notable changes to crowsnest are documented here.
 
+## [Unreleased]
+
+### Added
+- **`exposed-mcp`:** finds MCP servers (tools for AI agents) that answer without a login. It sends the one
+  greeting every MCP client sends first, and never lists or calls a tool. Checked against real servers built
+  with versions 1 and 2 of the Python SDK. Skipped when the scan itself is signed in.
+- **`exposed-panel`:** self-hosted AI services open to the internet: Ollama, vLLM and similar model servers,
+  Jupyter, ComfyUI, and the Qdrant, Chroma and Weaviate vector databases.
+- **`exposed-files`:** settings of AI agents and MCP tools, stored Git and Docker logins, and Terraform state.
+- **`host-cve`** puts flaws on CISA's Known Exploited Vulnerabilities list first and rates them medium. The list
+  is downloaded only when a host has a CVE on record, nothing about your domain is sent, and an outage keeps
+  what the last run knew. `--cve` marks the same flaws in its local data.
+
 ## [0.6.0]
 
 Deeper defensive coverage for `watch` and `discover`, all still single honest requests

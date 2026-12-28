@@ -48,6 +48,7 @@ class World:
         self.ct_rows = []
         self.asn = {WEB: "64500", OTHER: "64501"}
         self.ports = {}
+        self.exploited = []
 
     def verify(self, domain=D, key=KEY):
         self.dns[(f"_crowsnest.{domain}", "TXT")] = [ownership.token(domain, key)]
@@ -95,6 +96,8 @@ class World:
         if host == "internetdb.shodan.io":
             info = self.ports.get(request.url.path[1:])
             return httpx.Response(200, json=info) if info else httpx.Response(404, json={})
+        if host == "www.cisa.gov":
+            return httpx.Response(200, json={"vulnerabilities": [{"cveID": c} for c in self.exploited]})
         if not host.endswith(D):
             return httpx.Response(404)
         self.contacted.append(str(request.url))
@@ -770,3 +773,27 @@ def test_issues_group_places():
     doc = run(_busy_world())
     assert len(issues(doc)) < len(doc["findings"])
     assert ipaddress.ip_address(WEB).is_global
+
+
+# ---- flaws attackers use ----
+
+def test_exploited_flaws_come_first_and_survive_an_outage(tmp_path):
+    w, store = World(), Store(tmp_path, D)
+    w.verify()
+    w.ports = {WEB: {"ports": [443], "vulns": [f"CVE-2026-{n}" for n in range(1000, 1012)] + ["CVE-2021-41773"], "hostnames": []}}
+    w.exploited = ["CVE-2021-41773", "CVE-2020-0001"]
+    first = found(run(w, store), "host-cve")[0]
+    assert first["severity"] == "medium" and "Attackers are known to use CVE-2021-41773" in first["evidence"]
+    assert first["evidence"].index("CVE-2021-41773") < first["evidence"].index("CVE-2026-")
+    w.down.add("www.cisa.gov")
+    again = run(w, store)
+    assert found(again, "host-cve")[0]["severity"] == "medium" and again["known_exploited"] == ["CVE-2021-41773"]
+
+
+def test_flaws_nobody_uses_stay_low():
+    w = World()
+    w.verify()
+    w.ports = {WEB: {"ports": [443], "vulns": ["CVE-2026-1000"], "hostnames": []}}
+    w.exploited = ["CVE-2021-41773"]
+    f = found(run(w), "host-cve")[0]
+    assert f["severity"] == "low" and "Attackers" not in f["evidence"]

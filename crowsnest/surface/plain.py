@@ -48,6 +48,8 @@ WHY = {
                      "minutes and hammer them with password guesses or known exploits.",
     "api-exposure": "Your API is describing its full shape, or its docs are public. That hands an attacker "
                     "a map of every endpoint to probe.",
+    "exposed-mcp": "This is a door built for AI agents. Whoever finds it can ask your server to run its tools, "
+                   "and most such servers have no login.",
     "mta-sts": "Without MTA-STS, mail to you can be delivered over an unencrypted or downgraded connection "
                "that someone on the network path can read.",
     "tls-rpt": "TLS reporting tells you when other servers fail to deliver mail to you securely. Without it "

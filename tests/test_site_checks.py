@@ -14,6 +14,7 @@ from crowsnest.audit import AuditLog
 from crowsnest.checks import tls_config
 from crowsnest.checks.exposed_files import ExposedFilesCheck
 from crowsnest.checks.exposed_panel import ExposedPanelCheck
+from crowsnest.checks.exposed_mcp import ExposedMcpCheck
 from crowsnest.checks.api_exposure import ApiExposureCheck
 from crowsnest.checks.exposed_secret import ExposedSecretCheck, scan_text
 from crowsnest.checks.js_library import JsLibraryCheck, outdated
@@ -330,3 +331,79 @@ def test_graphql_introspection_detected():
 def test_swagger_docs_detected():
     found = probe(ApiExposureCheck(), pages({"/openapi.json": (b'{"openapi":"3.0.0","paths":{}}', "application/json")}))
     assert any(f.key == "api-docs" and f.severity == "info" for f in found)
+
+
+# ---- AI services and agent files ----
+
+@pytest.mark.parametrize("path,body,title", [
+    ("/api/tags", b'{"models":[{"name":"llama3:8b","modified_at":"2026-12-01T00:00:00Z","digest":"abc"}]}', "Ollama"),
+    ("/v1/models", b'{"object":"list","data":[{"id":"m","object":"model","owned_by":"vllm"}]}', "AI model server"),
+    ("/collections", b'{"result":{"collections":[{"name":"docs"}]},"status":"ok"}', "Qdrant"),
+    ("/api/v2/heartbeat", b'{"nanosecond heartbeat":1766900000000000000}', "Chroma"),
+    ("/v1/meta", b'{"hostname":"http://[::]:8080","modules":{},"version":"1.30.0"}', "Weaviate"),
+    ("/api/kernels", b'[{"id":"1","name":"python3","execution_state":"idle"}]', "Jupyter"),
+    ("/system_stats", b'{"system":{"os":"posix","comfyui_version":"0.3.0"}}', "ComfyUI"),
+])
+def test_open_ai_services(path, body, title):
+    found = probe(ExposedPanelCheck(), pages({path: (body, "application/json")}))
+    assert len(found) == 1 and title in found[0].title
+
+
+def test_ordinary_apis_on_the_same_paths_are_not_ai_services():
+    ordinary = {
+        "/api/tags": b'{"models":["sedan","coupe"],"tags":[]}', "/v1/models": b'{"object":"list","data":[]}',
+        "/collections": b'<html>Summer collections</html>', "/v1/meta": b'{"version":"1.0"}', "/api/kernels": b"[]",
+    }
+    assert probe(ExposedPanelCheck(), pages({k: (v, "application/json") for k, v in ordinary.items()})) == []
+
+
+def test_agent_and_deploy_files_never_show_their_values():
+    found = probe(ExposedFilesCheck(), pages({
+        "/.mcp.json": '{"mcpServers":{"db":{"command":"npx","env":{"DB_TOKEN":"hunter2secret"}}}}',
+        "/.claude/settings.local.json": '{\n  "permissions": {"allow": ["Bash(ls)"]}\n}',
+        "/.git-credentials": "https://bot:hunter2secret@git.example.com\n",
+        "/terraform.tfstate": '{"version":4,"terraform_version":"1.9.0","resources":[]}',
+        "/.docker/config.json": '{"auths":{"registry.example.com":{"auth":"aHVudGVyMnNlY3JldA=="}}}',
+    }))
+    assert {f.key for f in found} == {"/.mcp.json", "/.claude/settings.local.json", "/.git-credentials",
+                                     "/terraform.tfstate", "/.docker/config.json"}
+    assert "hunter2" not in repr(found) and "aHVudGVy" not in repr(found)
+
+
+HELLO = {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+                                               "serverInfo": {"name": "shop-tools", "version": "1.0"}}}
+
+
+@pytest.mark.parametrize("sse", [False, True])
+def test_open_mcp_server_is_found_with_one_greeting(sse):
+    sent = []
+
+    def handler(request):
+        if request.url.path != "/mcp":
+            return httpx.Response(404)
+        sent.append(json.loads(request.content)["method"])
+        if sse:
+            return httpx.Response(200, text=f"event: message\ndata: {json.dumps(HELLO)}\n\n", headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, json=HELLO)
+
+    found = probe(ExposedMcpCheck(), handler)
+    assert len(found) == 1 and "shop-tools" in found[0].evidence and "offers tools" in found[0].evidence
+    assert sent == ["initialize"]  # no tool is ever listed or called
+
+
+@pytest.mark.parametrize("reply", [
+    lambda: httpx.Response(401, json={"error": "login needed"}),
+    lambda: httpx.Response(200, text="<html>hello</html>", headers={"content-type": "text/html"}),
+    lambda: httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "no"}}),
+    lambda: httpx.Response(200, json=[1, 2]),
+    lambda: httpx.Response(200, text="data:\ndata: {broken", headers={"content-type": "text/event-stream"}),
+])
+def test_mcp_check_stays_quiet_without_a_real_answer(reply):
+    assert probe(ExposedMcpCheck(), lambda request: reply()) == []
+
+
+def test_mcp_check_says_nothing_when_the_scan_is_logged_in():
+    async def go():
+        async with client(lambda request: httpx.Response(200, json=HELLO), auth_headers={"Authorization": "Bearer x"}) as c:
+            return await ExposedMcpCheck().probe(c, "https://example.com/")
+    assert asyncio.run(go()) == []
