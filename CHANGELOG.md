@@ -2,6 +2,10 @@
 
 All notable changes to crowsnest are documented here.
 
+## [Unreleased]
+
+- The license is now Apache 2.0 instead of MIT, with a NOTICE file that credits Athul Iyju Jacob. Versions already released stay under MIT.
+
 ## [0.7.0] - 2026-12-28
 
 The first release since 0.4.0. It also brings everything listed under 0.5.0 and 0.6.0, which were written

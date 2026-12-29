@@ -5,7 +5,7 @@
 [![CI](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml/badge.svg)](https://github.com/aijacob/crowsnest/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/crowsnest-scanner)](https://pypi.org/project/crowsnest-scanner/)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/aijacob/crowsnest/blob/main/LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-green)](https://github.com/aijacob/crowsnest/blob/main/LICENSE)
 
 **A safe-by-design web security hygiene scanner.**
 Checks the targets you are authorized to test and reports every finding with directly observed, reproducible evidence.
@@ -281,4 +281,10 @@ listed in [SECURITY.md](https://github.com/aijacob/crowsnest/blob/main/SECURITY.
 
 ## License
 
-MIT. See [LICENSE](https://github.com/aijacob/crowsnest/blob/main/LICENSE).
+Apache 2.0. See [LICENSE](https://github.com/aijacob/crowsnest/blob/main/LICENSE).
+
+**Using crowsnest in your own project?** If you share it or something built on it, keep the [NOTICE](https://github.com/aijacob/crowsnest/blob/main/NOTICE) file with it, as the license asks. A visible credit is optional and always welcome:
+
+```md
+[![Made with crowsnest](https://img.shields.io/badge/made_with-crowsnest-green)](https://github.com/aijacob/crowsnest)
+```
