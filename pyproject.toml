@@ -8,8 +8,8 @@ version = "0.7.0"
 description = "Safe-by-design web security hygiene scanner with verifiable evidence."
 readme = "README.md"
 requires-python = ">=3.9"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Athul Iyju Jacob" }]
 keywords = ["security", "scanner", "dast", "hygiene", "sarif", "compliance", "security-headers", "tls"]
 classifiers = [
